@@ -28,10 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
 WS = ROOT.parent.parent
 LIDAR_PACKAGE = 'ydlidar_ros2_driver'
-LIDAR_SOURCE = WS / 'src' / LIDAR_PACKAGE
-LIDAR_BUILD = WS / 'build_oneclick_lidar'
-LIDAR_INSTALL = WS / 'install_oneclick_lidar'
-LIDAR_LOG = WS / 'log_oneclick_lidar'
+sys.path.insert(0, str(WS / 'bash'))
+from car_runtime import enter_runtime, require_runtime
 STATE_HOME = Path(os.environ.get('XDG_STATE_HOME', str(Path.home() / '.local/state'))) / 'competition_oneclick'
 STATE_FILE = STATE_HOME / 'state.json'
 MANAGE_LOCK = STATE_HOME / 'lifecycle.lock'
@@ -80,8 +78,17 @@ def load_state():
         obj = json.loads(STATE_FILE.read_text(encoding='utf-8'))
     except (ValueError, OSError) as exc:
         raise RuntimeError('运行状态文件损坏，请勿自动清理进程：' + str(exc)) from exc
-    if not isinstance(obj, dict) or obj.get('project') != str(ROOT) or not isinstance(obj.get('run_id'), str):
+    if not isinstance(obj, dict) or not isinstance(obj.get('run_id'), str):
         raise RuntimeError('运行状态文件项目归属异常，拒绝操作；请人工核查：' + str(STATE_FILE))
+    if obj.get('project') != str(ROOT):
+        old_root = obj.get('project')
+        if (isinstance(old_root, str) and Path(old_root).is_absolute()
+                and obj.get('state') == 'STOPPED'
+                and obj.get('supervisor_pid') is None
+                and obj.get('supervisor_start_ticks') is None
+                and not owned_processes(obj['run_id'], root=old_root)):
+            return None
+        raise RuntimeError('另一项目路径的运行记录尚未安全停止；请先在原路径执行 stop：' + str(STATE_FILE))
     return obj
 
 
@@ -128,7 +135,7 @@ def identity(pid, start, run_id):
     return 'alive'
 
 
-def owned_processes(run_id):
+def owned_processes(run_id, root=ROOT):
     """Find descendants even if supervisor died. Never match by process name alone."""
     found = []
     for proc in Path('/proc').iterdir():
@@ -142,7 +149,7 @@ def owned_processes(run_id):
             if env is None:
                 continue
             if (f'ONECLICK_RUN_ID={run_id}'.encode() in env and
-                    f'ONECLICK_ROOT={ROOT}'.encode() in env):
+                    f'ONECLICK_ROOT={root}'.encode() in env):
                 start = proc_start(pid)
                 if start is not None:
                     found.append((pid, start))
@@ -238,37 +245,9 @@ def tail(path, size=25):
     return '\n'.join(path.read_text(encoding='utf-8', errors='replace').splitlines()[-size:])
 
 
-def _legacy_lidar_overlay_valid():
-    """Use the old install_x3 overlay only when its driver executable really resolves."""
-    node = WS / 'install_x3' / LIDAR_PACKAGE / 'lib' / LIDAR_PACKAGE / (LIDAR_PACKAGE + '_node')
-    try:
-        resolved = node.resolve(strict=True)
-        return resolved.is_file() and os.access(resolved, os.X_OK)
-    except OSError:
-        return False
-
-
-def ros_environment_prefix():
-    """Build a safe Bash prefix; ROS setup files are sourced with nounset disabled."""
-    ros_setup = Path('/opt/ros/humble/setup.bash')
-    steps = ['set -e', 'set +u', f'source {shlex_quote(str(ros_setup))}']
-    base_overlay = WS / 'install' / 'setup.bash'
-    if base_overlay.is_file():
-        steps.append(f'source {shlex_quote(str(base_overlay))}')
-    lidar_overlay = LIDAR_INSTALL / 'setup.bash'
-    if lidar_overlay.is_file():
-        steps.append(f'source {shlex_quote(str(lidar_overlay))}')
-    elif _legacy_lidar_overlay_valid():
-        legacy = WS / 'install_x3' / 'setup.bash'
-        if legacy.is_file():
-            steps.append(f'source {shlex_quote(str(legacy))}')
-    steps.append('set -u')
-    return '; '.join(steps)
-
-
 def ros_shell(command, timeout=12):
-    script = ros_environment_prefix() + '; ' + command
-    return subprocess.run(['bash', '-c', script], text=True,
+    require_runtime(WS)
+    return subprocess.run(['bash', '-c', 'set -e; ' + command], text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           timeout=timeout, check=False)
 
@@ -292,145 +271,13 @@ def lidar_executable(prefix):
     return resolved if resolved.is_file() and os.access(resolved, os.X_OK) else None
 
 
-def find_ydlidar_sdk_config():
-    candidates = []
-    env_dir = os.environ.get('ydlidar_sdk_DIR')
-    if env_dir:
-        candidates.append(Path(env_dir).expanduser())
-    candidates.extend([
-        Path('/usr/local/lib/cmake/ydlidar_sdk'),
-        Path('/usr/lib/x86_64-linux-gnu/cmake/ydlidar_sdk'),
-        Path('/usr/lib/cmake/ydlidar_sdk'),
-    ])
-    for directory in candidates:
-        config_file = directory / 'ydlidar_sdkConfig.cmake'
-        if config_file.is_file():
-            return directory.resolve()
-    return None
-
-
-def lidar_build_prerequisites():
-    """Return (ready, details); never installs system packages or edits global state."""
-    package_xml = LIDAR_SOURCE / 'package.xml'
-    if not package_xml.is_file():
-        return False, '缺少驱动源码：' + str(package_xml)
-    try:
-        package_name = ET.parse(package_xml).getroot().findtext('name')
-    except (ET.ParseError, OSError) as exc:
-        return False, '驱动 package.xml 无法解析：' + str(exc)
-    if package_name != LIDAR_PACKAGE:
-        return False, f'驱动源码包名不匹配：期望 {LIDAR_PACKAGE}，实际 {package_name!r}'
-    sdk_dir = find_ydlidar_sdk_config()
-    if sdk_dir is None:
-        return False, '缺少 YDLIDAR SDK CMake 配置：未找到 /usr/local/lib/cmake/ydlidar_sdk/ydlidar_sdkConfig.cmake；不会自动安装系统级 SDK'
-    try:
-        result = ros_shell('command -v colcon', timeout=10)
-    except subprocess.TimeoutExpired:
-        return False, '检查 colcon 超时'
-    if result.returncode != 0 or not result.stdout.strip():
-        return False, 'ROS 环境加载后找不到 colcon；请先安装/配置 ROS 2 colcon 构建工具'
-    colcon_path = result.stdout.strip().splitlines()[-1]
-    return True, f'源码={LIDAR_SOURCE}；SDK={sdk_dir}；colcon={colcon_path}'
-
-
-def _check_build_directory():
-    source = LIDAR_SOURCE.resolve()
-    cache = LIDAR_BUILD / LIDAR_PACKAGE / 'CMakeCache.txt'
-    if LIDAR_BUILD.exists():
-        if not LIDAR_BUILD.is_dir() or LIDAR_BUILD.is_symlink():
-            raise RuntimeError('YDLIDAR 构建目录不是普通目录，拒绝覆盖：' + str(LIDAR_BUILD))
-        if cache.is_file():
-            home = None
-            for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
-                if line.startswith('CMAKE_HOME_DIRECTORY:INTERNAL='):
-                    home = line.split('=', 1)[1]
-                    break
-            if home and Path(home).resolve() != source:
-                raise RuntimeError('检测到旧路径生成的 YDLIDAR CMake 缓存，拒绝自动清理：' + str(cache) + '；请人工确认后处理')
-        elif any(LIDAR_BUILD.iterdir()):
-            raise RuntimeError('YDLIDAR 构建目录已有未知内容且没有可验证的 CMakeCache，拒绝覆盖：' + str(LIDAR_BUILD))
-    if LIDAR_INSTALL.exists():
-        if not LIDAR_INSTALL.is_dir() or LIDAR_INSTALL.is_symlink():
-            raise RuntimeError('YDLIDAR 安装目录不是普通目录，拒绝覆盖：' + str(LIDAR_INSTALL))
-        if any(LIDAR_INSTALL.iterdir()) and not (LIDAR_INSTALL / 'setup.bash').is_file():
-            raise RuntimeError('YDLIDAR 安装目录已有未知内容，拒绝覆盖：' + str(LIDAR_INSTALL))
-
-
 def ensure_lidar_driver():
-    """Build only the missing ROS driver into a dedicated workspace overlay."""
-    if not Path('/opt/ros/humble/setup.bash').is_file():
-        raise RuntimeError('未找到 ROS 2 Humble 环境：/opt/ros/humble/setup.bash')
+    require_runtime(WS)
     prefix, detail = ros_package_prefix(LIDAR_PACKAGE)
-    if prefix:
-        executable = lidar_executable(prefix)
-        if executable is None:
-            raise RuntimeError(f'ROS 已注册 {LIDAR_PACKAGE}，但驱动可执行文件不存在或不可执行：{Path(prefix) / "lib" / LIDAR_PACKAGE / (LIDAR_PACKAGE + "_node")}')
-        report('PASS', f'YDLIDAR 驱动已安装：prefix={prefix} executable={executable}')
-        return prefix
-
-    ready, reason = lidar_build_prerequisites()
-    if not ready:
-        raise RuntimeError('YDLIDAR 驱动未安装，且无法自动构建：' + reason)
-    report('WARN', 'ROS 环境未找到 ydlidar_ros2_driver；检测到源码和 SDK，开始项目内首次构建')
-    report('BUILD', reason)
-    _check_build_directory()
-    STATE_HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
-    build_log_dir = STATE_HOME / 'logs'
-    secure_dir(build_log_dir)
-    build_log = build_log_dir / ('driver_build_' + datetime.now().strftime('%Y%m%d_%H%M%S_%f') + '.log')
-    report('BUILD_LOG', '构建完整输出将保存到：' + str(build_log))
-    colcon_result = ros_shell('command -v colcon', timeout=10)
-    if colcon_result.returncode != 0 or not colcon_result.stdout.strip():
-        raise RuntimeError('YDLIDAR 构建前复检失败：ROS 环境中 colcon 不可用')
-    colcon_path = colcon_result.stdout.strip().splitlines()[-1]
-    sdk_dir = find_ydlidar_sdk_config()
-    if sdk_dir is None:
-        raise RuntimeError('YDLIDAR SDK CMake 配置在构建前消失；停止构建')
-    build_command = (
-        'cd ' + shlex_quote(str(WS)) + ' && ' + shlex_quote(colcon_path) + ' --log-base ' + shlex_quote(str(LIDAR_LOG)) + ' build' +
-        ' --base-paths ' + shlex_quote(str(LIDAR_SOURCE)) +
-        ' --build-base ' + shlex_quote(str(LIDAR_BUILD)) +
-        ' --install-base ' + shlex_quote(str(LIDAR_INSTALL)) +
-        ' --packages-select ' + LIDAR_PACKAGE +
-        ' --symlink-install --cmake-args -Dydlidar_sdk_DIR=' + shlex_quote(str(sdk_dir))
-    )
-    build_script = ros_environment_prefix() + '; ' + build_command
-    timed_out = False
-    with build_log.open('w', encoding='utf-8') as log_fp:
-        os.chmod(build_log, 0o600)
-        proc = subprocess.Popen(['bash', '-c', build_script], cwd=str(WS),
-                                stdout=log_fp, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-        try:
-            return_code = proc.wait(timeout=900)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                proc.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait(timeout=3)
-            return_code = proc.returncode
-    build_output = build_log.read_text(encoding='utf-8', errors='replace')
-    if timed_out:
-        raise RuntimeError(f'YDLIDAR 驱动构建超时（900秒），本次构建进程组已终止。日志={build_log}\n末尾输出：\n' + '\n'.join(build_output.splitlines()[-35:]))
-    if return_code != 0:
-        tail_text = '\n'.join(build_output.splitlines()[-35:])
-        raise RuntimeError(f'YDLIDAR 驱动构建失败，退出码={return_code}\n构建日志={build_log}\n末尾输出：\n{tail_text}')
-    if not (LIDAR_INSTALL / 'setup.bash').is_file():
-        raise RuntimeError('colcon 返回成功，但没有生成安装环境：' + str(LIDAR_INSTALL / 'setup.bash') + '\n日志=' + str(build_log))
-    prefix, detail = ros_package_prefix(LIDAR_PACKAGE)
-    executable = lidar_executable(prefix)
-    if not prefix or executable is None:
-        raise RuntimeError('构建命令返回成功，但 ROS 仍无法发现有效驱动可执行文件。检查日志：' + str(build_log) + '\n' + detail)
-    report('BUILD_PASS', f'YDLIDAR 驱动构建并验证成功：prefix={prefix} executable={executable} log={build_log}')
+    expected = Path(os.environ['CAR_LIDAR_INSTALL']) / LIDAR_PACKAGE
+    if not prefix or Path(prefix).resolve() != expected.resolve() or not lidar_executable(prefix):
+        raise RuntimeError('Managed lidar driver invalid; run deploy.sh build. ' + detail)
+    report('PASS', f'YDLIDAR 驱动已安装：prefix={prefix}')
     return prefix
 
 
@@ -478,16 +325,7 @@ def diagnose(live=True, allow_buildable_driver=False):
             else:
                 failures.append(f'ROS 已注册 {LIDAR_PACKAGE}，但驱动节点不存在或不可执行：{Path(prefix) / "lib" / LIDAR_PACKAGE / (LIDAR_PACKAGE + "_node")}')
         else:
-            ready, reason = lidar_build_prerequisites()
-            if ready:
-                msg = (f'{LIDAR_PACKAGE} 尚未构建/注册；源码、SDK、colcon 均可用。'
-                       f'构建目标：{LIDAR_INSTALL}。执行 start 时会自动构建；也可先执行 ./scripts/ai.sh build-lidar。')
-                if allow_buildable_driver:
-                    report('WARN', msg)
-                else:
-                    failures.append(msg)
-            else:
-                failures.append(f'ROS 包缺失：{LIDAR_PACKAGE}；ros2 输出={detail or "无输出"}；自动构建条件不满足：{reason}')
+            failures.append(f'ROS 包缺失：{LIDAR_PACKAGE}；请执行 deploy.sh build；{detail}')
 
     if port:
         dev = Path(port)
@@ -692,7 +530,7 @@ def cmd_logs(module, count, follow):
     if module == 'driver_build':
         candidates = sorted((STATE_HOME / 'logs').glob('driver_build_*.log'))
         if not candidates:
-            report('ERROR', '尚无 YDLIDAR 构建日志；先执行 build-lidar 或 start')
+            report('ERROR', '尚无旧版 YDLIDAR 构建日志；新日志见 deploy.sh doctor 显示的缓存目录')
             return 2
         path = candidates[-1]
     else:
@@ -728,6 +566,8 @@ def main():
     parser.add_argument('--follow', action='store_true', help='logs 持续查看')
     args = parser.parse_args()
     try:
+        if args.command in ('start', 'restart', 'build-lidar') or (args.command == 'doctor' and not args.offline):
+            enter_runtime(WS, __file__)
         if args.command == 'doctor':
             return diagnose(live=not args.offline)
         if args.command == 'start':

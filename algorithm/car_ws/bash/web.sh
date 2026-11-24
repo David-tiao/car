@@ -17,15 +17,7 @@ require_site() {
     echo "[ERROR] Four-mode Sim2Real files missing under $SIM. Apply patch package first." >&2; return 2;
   }
 }
-source_ros() {
-  [[ -f /opt/ros/humble/setup.bash ]] || { echo '[ERROR] ROS2 Humble not found at /opt/ros/humble' >&2; return 2; }
-  local had_u=0
-  case "$-" in *u*) had_u=1;; esac
-  set +u
-  source /opt/ros/humble/setup.bash
-  [[ ! -f "$WS/install/setup.bash" ]] || source "$WS/install/setup.bash"
-  if ((had_u)); then set -u; fi
-}
+source "$HERE/car_runtime.sh"
 
 case "$CMD" in
   sim|site)
@@ -34,19 +26,19 @@ case "$CMD" in
     ;;
   test|real)
     require_site
-    source_ros
+    car_require_runtime "$REPO" "$HERE/web.sh" "$CMD" "$@"
     exec /usr/bin/python3 "$SIM/web_mode_runner.py" "$CMD" "$@"
     ;;
   keyboard)
     require_site
+    car_require_runtime "$REPO" "$HERE/web.sh" "$CMD" "$@"
     echo '[KEYBOARD] Local /keyboard opens existing ROS2 PC pub+sub; no STM32 motor TX.'
     echo "[PAGE] Open http://127.0.0.1:${CAR_PORT:-8080}/keyboard after site starts."
     exec /usr/bin/python3 "$SIM/launcher.py" "$@"
     ;;
   build)
-    source_ros
-    cd "$WS"
-    exec colcon build --packages-up-to car_web_test car_web_real car_web_sim "$@"
+    if (( $# )); then echo "[ERROR] build is managed by deploy.sh; no extra colcon args" >&2; exit 2; fi
+    exec bash "$REPO/deploy.sh" build
     ;;
   doctor)
     require_site

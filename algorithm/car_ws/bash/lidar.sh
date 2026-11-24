@@ -5,7 +5,8 @@
 # 注意：当 V6 一键程序已运行时，不要同时执行本脚本抢占 /dev/ttyUSB0。
 set -Eeuo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-WS="$(cd -- "$HERE/.." && pwd)"
+WS="$(cd -- "$HERE/.." && pwd -P)"
+REPO="$(cd -- "$WS/../.." && pwd -P)"
 CFG="$WS/config/x3.yaml"
 MODE="${1:-start}"
 if [[ "$MODE" != start && "$MODE" != doctor ]]; then
@@ -14,12 +15,8 @@ fi
 if [[ ! -r /opt/ros/humble/setup.bash || ! -r "$CFG" ]]; then
   echo "[ERROR] ROS Humble 或雷达配置不存在：$CFG" >&2; exit 1
 fi
-# ROS 的 setup.bash 可能访问未定义 AMENT_* 环境变量，加载时临时关闭 -u。
-set +u
-source /opt/ros/humble/setup.bash
-[[ ! -r "$WS/install/setup.bash" ]] || source "$WS/install/setup.bash"
-[[ ! -r "$WS/install_oneclick_lidar/setup.bash" ]] || source "$WS/install_oneclick_lidar/setup.bash"
-set -u
+source "$HERE/car_runtime.sh"
+car_require_runtime "$REPO" "$HERE/lidar.sh" "$@"
 if ! ros2 pkg prefix ydlidar_ros2_driver >/dev/null 2>&1; then
   echo '[ERROR] 当前 car_ws 没有注册 ydlidar_ros2_driver；先检查/编译驱动，不能把源码存在当成编译成功。' >&2
   exit 1

@@ -23,14 +23,13 @@ from datetime import datetime
 HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 WS = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(WS / 'bash'))
+from car_runtime import enter_runtime, require_runtime
 ROOT = WS / 'maps/competition_v1'
 MAP = ROOT / 'v6_static_preview'
 STATE = HOME / '.local/state/competition_v6_viewer'
 LOGS = STATE / 'logs'
 RUN_FILE = STATE / 'runtime.json'
-ROS = Path('/opt/ros/humble/setup.bash')
-OVERLAY = WS / 'install/setup.bash'
-EXTRA_OVERLAY = WS / 'install_oneclick_lidar/setup.bash'
 CONFIG = WS / 'config/x3.yaml'
 MISSION_CONFIG = ROOT / 'oneclick_stage/oneclick_config.json'
 RVIZ_TEMPLATE = HERE / 'preview.rviz'
@@ -174,14 +173,8 @@ def owned_stop(st, processes=None):
 
 
 def env_command(*cmd):
-    # Source base ROS, the moved workspace, and optional locally built lidar.
-    # Bash's nounset is disabled only while sourcing Humble environment files.
-    return ['bash', '-c',
-            'set -e; set +u; source "$1"; source "$2"; '
-            'if [ -f "$3" ]; then source "$3"; fi; '
-            'shift 3; exec "$@"',
-            'competition_v6_viewer', str(ROS), str(OVERLAY),
-            str(EXTRA_OVERLAY), *map(str, cmd)]
+    require_runtime(WS)
+    return list(map(str, cmd))
 
 
 def call(args, timeout=9):
@@ -236,7 +229,9 @@ def read_stationary_calibration():
 
 
 def preflight(offline=False):
-    files = [ROS, OVERLAY, CONFIG, MISSION_CONFIG, RVIZ_TEMPLATE, VISUAL,
+    if not offline:
+        require_runtime(WS)
+    files = [CONFIG, MISSION_CONFIG, RVIZ_TEMPLATE, VISUAL,
              MAP / 'competition_navigation_map.yaml', MAP / 'competition_navigation_map.pgm',
              MAP / 'competition_keepout_mask.yaml', MAP / 'competition_keepout_mask.pgm',
              MAP / 'verify_static_map.py', MAP / 'zones.json', LOCK,
@@ -634,6 +629,8 @@ def main():
     ensure_dirs()
     code=0
     try:
+        if args.action in ('start','restart') or (args.action == 'doctor' and not args.offline):
+            enter_runtime(WS, __file__)
         if args.action in ('start','restart'):
             managed_stop()
             run_start(desktop=args.desktop)

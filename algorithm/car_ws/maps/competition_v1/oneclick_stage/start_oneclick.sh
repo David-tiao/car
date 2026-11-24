@@ -13,29 +13,12 @@ if [[ "${AI_SUPERVISOR_CHILD:-}" != "1" ]]; then
     exec bash "$ROOT/scripts/ai.sh" start "$@"
 fi
 # Only an owned child of ai_manager may invoke the real pipeline.
-# ROS setup.bash may access undefined AMENT_* values; disable nounset only while sourcing.
-WS="$(cd -- "$DIR/../../../" && pwd)"
-set +u
-if [[ -r /opt/ros/humble/setup.bash ]]; then
-    # shellcheck disable=SC1091
-    source /opt/ros/humble/setup.bash
+WS="$(cd -- "$DIR/../../../" && pwd -P)"
+REPO="$(cd -- "$WS/../.." && pwd -P)"
+source "$WS/bash/car_runtime.sh"
+# The child must inherit ONECLICK_RUN_ID and ONECLICK_ROOT; never re-exec deploy here.
+if ! car_runtime_valid "$REPO"; then
+    echo '[ERROR] Supervisor child lacks managed ROS environment; stop and restart through ai_manager.' >&2
+    exit 1
 fi
-# Source the current workspace overlay first. The old install_x3 overlay may
-# contain symlinks into the previous /home/tao/Desktop/ydlidar_ws path.
-if [[ -r "$WS/install/setup.bash" ]]; then
-    # shellcheck disable=SC1091
-    source "$WS/install/setup.bash"
-fi
-# The standardized launcher builds the driver into this relocatable overlay.
-if [[ -r "$WS/install_oneclick_lidar/setup.bash" ]]; then
-    # shellcheck disable=SC1091
-    source "$WS/install_oneclick_lidar/setup.bash"
-else
-    LEGACY_NODE="$WS/install_x3/ydlidar_ros2_driver/lib/ydlidar_ros2_driver/ydlidar_ros2_driver_node"
-    if [[ -r "$WS/install_x3/setup.bash" && -x "$(readlink -e "$LEGACY_NODE" 2>/dev/null || true)" ]]; then
-        # shellcheck disable=SC1091
-        source "$WS/install_x3/setup.bash"
-    fi
-fi
-set -u
 exec python3 "$DIR/main.py"

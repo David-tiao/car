@@ -422,17 +422,15 @@ def undo(repo: Path, ws: Path, legacy: Path, site: Path, mode: str) -> None:
 def build(ws: Path) -> None:
     if not Path("/opt/ros/humble/setup.bash").is_file():
         fatal("需要 Ubuntu ROS2 Humble 环境；迁移已完成，但未执行 colcon build。")
-    command = ("source /opt/ros/humble/setup.bash && "
-               "colcon build --packages-up-to car_web_test car_web_real car_web_sim")
-    print("[BUILD] 正在构建新建的三个 ROS2 包...")
-    subprocess.run(["bash", "-c", command], cwd=ws, check=True)
+    print("[BUILD] 使用统一部署入口...")
+    subprocess.run(["bash", str(ws.parent.parent / "deploy.sh"), "build"], check=True)
     print("[PASS] colcon 构建完成")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="安全整理 car_ws + Sim2Real；不碰 STM32F4")
-    ap.add_argument("--repo", type=Path, default=Path.home() / "Desktop/car",
-                    help="项目仓库根目录（默认 ~/Desktop/car）")
+    ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[3],
+                    help="项目仓库根目录（默认由脚本位置识别）")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="仅预览，无任何写操作")
     g.add_argument("--check", action="store_true", help="检查整理状态")
