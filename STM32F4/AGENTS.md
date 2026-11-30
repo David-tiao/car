@@ -2,6 +2,10 @@
 
 本文件是本仓库中自动化维护和后续 AI 会话的工作约束。它适用于整个工程目录。
 
+## Car-linux 变体（2026-11-30）
+
+遵循 [workplace PVM-001](https://github.com/David-tiao/workplace/blob/main/docs/projects.md) 与 [AI_Dev_Standards](https://github.com/David-tiao/AI_Dev_Standards)。用户已授权直接提交 David-tiao/car 的 dev/stm32-linux；下文旧上游远程、Windows 脚本与 refactor/architecture-v2 推送限定仅属于历史上游工程。禁止跨变体合并、强推、修改 main 或烧录；优先最小校赛功能，不引入 ROS2、Pi、雷达及额外相机。本轮用户要求先集成代码，后集中测试；不得把未执行的测试标为 PASS。
+
 ## 结构与职责稳定性
 
 - 保持当前目录结构和正式工程文件列表稳定。默认优先修改已有文件；未经用户明确批准，不得新增、删除、移动或重命名源码文件、头文件或目录。

@@ -226,7 +226,7 @@ static void test_task_plan(void)
     const TaskAction *action;
     uint8_t pick_count = 0U;
     assert(RaceTaskPlan_Build(&plan, colors, positions));
-    assert(plan.count == 34U);
+    assert(plan.count == 30U);
     assert(RaceTaskPlan_Start(&plan));
     action = RaceTaskPlan_Current(&plan);
     assert(action->kind == TASK_ACTION_PICK && action->batch == 0U &&

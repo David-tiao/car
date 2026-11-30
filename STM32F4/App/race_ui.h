@@ -6,13 +6,12 @@
 
 #define RACE_INPUT_PRESS          0x01U
 #define RACE_INPUT_SHORT_RELEASE  0x02U
-#define RACE_INPUT_LONG          0x04U
+#define RACE_INPUT_LONG_RELEASE  0x04U
 
 typedef struct {
     uint8_t raw;
     uint8_t stable;
     uint8_t armed;
-    uint8_t long_sent;
     uint8_t start_on_release;
     uint32_t changed_ms;
     uint32_t pressed_ms;

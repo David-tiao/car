@@ -1,4 +1,5 @@
 #include "race_ui.h"
+#include "race_config.h"
 #include "bsp_oled.h"
 #include "vision.h"
 #include "main.h"
@@ -26,7 +27,6 @@ void RaceInput_Init(RaceInput *input, uint32_t now)
     input->raw = pressed;
     input->stable = pressed;
     input->armed = 0U;
-    input->long_sent = 0U;
     input->start_on_release = 0U;
     input->changed_ms = now;
     input->pressed_ms = now;
@@ -39,33 +39,31 @@ uint8_t RaceInput_Poll(RaceInput *input, uint32_t now,
     uint8_t pressed;
 
     if (input == 0) return 0U;
+    if (!can_start || race_running) input->start_on_release = 0U;
     pressed = HAL_GPIO_ReadPin(GPIOE, GPIO_PIN_0) == GPIO_PIN_RESET;
     if (pressed != input->raw) {
         input->raw = pressed;
         input->changed_ms = now;
+        if (pressed && !input->stable) {
+            input->pressed_ms = now;
+            input->start_on_release = input->armed && can_start && !race_running;
+        }
     }
-    if ((uint32_t)(now - input->changed_ms) < 20U) return 0U;
+    if ((uint32_t)(now - input->changed_ms) < RACE_KEY_DEBOUNCE_MS) return 0U;
     if (!input->armed) {
         input->stable = pressed;
         if (!pressed) input->armed = 1U;
+        input->start_on_release = 0U;
         return 0U;
     }
-    if (pressed != input->stable) {
-        input->stable = pressed;
-        if (pressed) {
-            input->pressed_ms = now;
-            input->long_sent = 0U;
-            input->start_on_release = can_start;
-            event |= RACE_INPUT_PRESS;
-        } else if (!input->long_sent && input->start_on_release) {
-            event |= RACE_INPUT_SHORT_RELEASE;
-        }
+    if (pressed == input->stable) return 0U;
+    input->stable = pressed;
+    if (pressed) return RACE_INPUT_PRESS;
+    if (input->start_on_release && can_start && !race_running) {
+        event = (uint32_t)(input->changed_ms - input->pressed_ms) >= RACE_KEY_LONG_MS ?
+                RACE_INPUT_LONG_RELEASE : RACE_INPUT_SHORT_RELEASE;
     }
-    if (pressed && !input->long_sent &&
-        (uint32_t)(now - input->pressed_ms) >= 700U) {
-        input->long_sent = 1U;
-        if (!race_running) event |= RACE_INPUT_LONG;
-    }
+    input->start_on_release = 0U;
     return event;
 }
 
@@ -93,8 +91,14 @@ void RaceUi_Poll(const RaceFsm *race, uint32_t now, uint8_t warmed_up)
                        states[race->state]);
         text_line(0U, line);
         if (race->state == RACE_READY) {
-            text_line(12U, warmed_up ? "SHORT:START" : "IMU WARMUP: KEEP STILL");
-            text_line(24U, "LONG:ZONE 1/2");
+#if (RACE_PICK_DIRECT_KEY_TEST != 0U)
+            text_line(12U, "SHORT:PICK TEST");
+            text_line(24U, "BENCH MODE");
+            (void)warmed_up;
+#else
+            text_line(12U, warmed_up ? "SHORT:ZONE 1" : "IMU WARMUP: KEEP STILL");
+            text_line(24U, RACE_MISSION_CALIBRATED ? "LONG:ZONE 2" : "CALIBRATION REQUIRED");
+#endif
         } else if (race->state == RACE_RUNNING) {
             (void)snprintf(line, sizeof(line), "%u/%u %s",
                            race->action_index + 1U, race->action_count,

@@ -141,7 +141,7 @@ static void start(void)
     init(0U);
     tick(RACE_WARMUP_MS + 1U);
     click();
-    assert(AppRace_Status()->state == RACE_RUNNING);
+    assert(AppRace_Status()->state == RACE_RUNNING && AppRace_Status()->zone == 1U);
 }
 
 int main(void)
@@ -154,10 +154,10 @@ int main(void)
     assert(AppRace_Status()->state == RACE_READY && s_position_calls == 0U);
     s_key_down = 1U;
     tick(750U);
+    assert(AppRace_Status()->state == RACE_READY && s_position_calls == 0U);
     s_key_down = 0U;
     tick(40U);
-    assert(AppRace_Status()->zone == 2U && s_position_calls == 0U);
-    click();
+    assert(AppRace_Status()->zone == 2U);
     assert(AppRace_Status()->state == RACE_RUNNING && s_position_calls == 1U);
     tick(50U);
     assert(s_position_calls == 1U);

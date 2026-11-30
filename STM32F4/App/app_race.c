@@ -248,19 +248,21 @@ void AppRace_Poll(void)
         s_race.state == RACE_RUNNING) {
         Race_Abort(&s_race);
     }
-    if ((input_event & RACE_INPUT_LONG) != 0U &&
-        s_race.state == RACE_READY) {
-        (void)Race_SelectZone(&s_race, s_race.zone == 1U ? 2U : 1U);
-    }
-    if ((input_event & RACE_INPUT_SHORT_RELEASE) != 0U) {
  #if (RACE_PICK_DIRECT_KEY_TEST != 0U)
+    if ((input_event & RACE_INPUT_SHORT_RELEASE) != 0U && can_start)
         start_direct_pick(now, 0U);
  #else
-        if (s_race.state == RACE_READY) {
-            (void)Race_StartQrRoute(&s_race, &current, now);
+    if ((input_event & (RACE_INPUT_SHORT_RELEASE | RACE_INPUT_LONG_RELEASE)) != 0U &&
+        s_race.state == RACE_READY && can_start) {
+        uint8_t zone = (input_event & RACE_INPUT_LONG_RELEASE) ? 2U : 1U;
+        if (Race_SelectZone(&s_race, zone)) {
+            if (RACE_MISSION_CALIBRATED == 0U)
+                Race_Fail(&s_race, RACE_ERROR_CONFIG);
+            else
+                (void)Race_StartQrRoute(&s_race, &current, now);
         }
- #endif
     }
+ #endif
     Race_Tick(&s_race, &current, now);
     if (previous_state == RACE_RUNNING && s_race.state == RACE_DONE &&
         RaceTaskPlan_Current(&s_plan) != 0 &&

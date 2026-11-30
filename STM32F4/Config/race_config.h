@@ -23,7 +23,15 @@
 #define RACE_SCAN_TIMEOUT_MS        8000U
 #define RACE_MATERIAL_TIMEOUT_MS    12000U
 #define RACE_PICK_ENABLE            1U
-#define RACE_PICK_DIRECT_KEY_TEST   1U
+#define RACE_KEY_DEBOUNCE_MS        20U
+#define RACE_KEY_LONG_MS            700U
+#ifndef RACE_PICK_DIRECT_KEY_TEST
+#define RACE_PICK_DIRECT_KEY_TEST   0U
+#endif
+/* TODO_CALIBRATION: never authorize unmeasured field routes or arm poses. */
+#ifndef RACE_MISSION_CALIBRATED
+#define RACE_MISSION_CALIBRATED      0U
+#endif
 #define RACE_PICK_TURNTABLE_ENABLE  1U
 #define RACE_PICK_TURNTABLE_ONLY    0U
 #define RACE_PICK_ROTATE_HOME_DEG  0.0f

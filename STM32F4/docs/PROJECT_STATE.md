@@ -1,5 +1,11 @@
 # GongChuangSai 项目状态
 
+## Car-linux 当前状态（2026-11-30）
+
+- 基线 bf8769f，独立分支 dev/stm32-linux，origin David-tiao/car；以下 Windows/upstream 内容为历史记录。
+- PE0 单键短按不足700 ms启动一区，长按达到700 ms启动二区，均在稳定松手后触发；20 ms消抖，就绪丢失撤销启动。默认比赛入口，未标定时 RACE_MISSION_CALIBRATED=0 禁止发车。
+- 任务计划纠正为30步：第二批只码垛，不重复平放或前往暂存区。全流程执行器仍待接通；构建、测试、实车 NOT_RUN，按用户要求集中联调。
+
 ## 1. 项目目标
 
 本项目目标是为 STM32F407/C30D 主控的小车提供可维护的比赛固件，保留四轮麦克纳姆底盘、编码器里程计、ICM20948 姿态、OpenMV 视觉通信、二维码路线、数字圆环微调、夹取机构和 D36/步进调试能力。正式工程是 `MDK-ARM/GongChuangSai.uvprojx`，历史工程和实验包只用于追溯。
