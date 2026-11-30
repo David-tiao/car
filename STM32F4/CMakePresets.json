@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "debug",
+      "displayName": "Car F407VE GCC Debug",
+      "generator": "Ninja",
+      "binaryDir": "/home/tao/workspace/12_artifacts/car-linux/stm32f4",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      },
+      "environment": {
+        "LD_LIBRARY_PATH": null,
+        "LD_PRELOAD": null
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "jobs": 4
+    }
+  ]
+}
