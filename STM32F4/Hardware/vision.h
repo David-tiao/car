@@ -74,6 +74,20 @@ typedef struct {
     uint32_t step_started_ms;
 } VisionRingProtocol;
 
+/* Competition observation: monotonically changing request ID in the QR session.
+ * status: 0 missing, 1 measured, 2 calibration missing/invalid. */
+typedef enum {
+    OBS_RAW_SLOT=1, OBS_RAW_CLOSE, OBS_EMPTY_RING, OBS_ROUGH_COLOR,
+    OBS_STORE_COLOR, OBS_TRAY_COLOR, OBS_TRAY_EMPTY, OBS_STACK_BASE,
+    OBS_STACK_TOP, OBS_HOME
+} VisionObsMode;
+typedef struct {
+    uint16_t session, request;
+    uint8_t mode, active, valid, status;
+    uint16_t u,v;
+    uint32_t time_ms;
+} VisionObservation;
+
 typedef struct {
     VisionTx tx;
     VisionStop stop;
@@ -90,6 +104,7 @@ typedef struct {
     volatile uint8_t rx_fault;
     uint8_t uart_byte;
     uint8_t ready;
+    uint8_t peer_ready;
     uint8_t tx_fault;
     uint8_t rx_seq_valid;
     uint16_t rx_seq;
@@ -114,6 +129,7 @@ typedef struct {
     char wait_reason[32];
     char last_error[48];
     VisionRingProtocol ring;
+    VisionObservation observation;
 } VisionContext;
 
 typedef struct {
@@ -139,6 +155,11 @@ int Vision_StartQrJob(VisionContext *vision, uint32_t session, uint32_t now_ms);
 int Vision_StartJobTol(VisionContext *vision, unsigned code,
                        unsigned tolerance_x_px, unsigned tolerance_y_px,
                        uint32_t now_ms);
+int Vision_RequestObservation(VisionContext *vision,uint16_t session,uint16_t request,
+    VisionObsMode mode,uint8_t color,uint8_t ring,uint8_t slot);
+const VisionObservation *Vision_GetObservation(const VisionContext *vision,uint32_t now);
+int Vision_EndObservation(VisionContext *vision);
+int Vision_ReportProgress(VisionContext *vision,uint16_t session,uint8_t picks,uint8_t places,uint8_t done);
 int Vision_Cancel(VisionContext *vision);
 int Vision_Reset(VisionContext *vision);
 int Vision_QueryStatus(VisionContext *vision);

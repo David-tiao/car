@@ -262,10 +262,13 @@ class ElectricalApp:
     def reset(self):
         self.board = Mission()
         self.source = None
+        self.mission_session = 0
+        self.observation = None
         self.idle()
 
     def idle(self):
         self.state = 'IDLE'
+        self.observation = None
         self.request = None
         self.session = 0
         self.step = 0
@@ -318,6 +321,7 @@ class ElectricalApp:
             if job == 1:
                 self.state = 'QR'
                 self.board = Mission()
+                self.mission_session = session
                 self.source = None
             elif job == 40:
                 self.state = 'AREA'
@@ -331,9 +335,54 @@ class ElectricalApp:
         self.request = command
         self.link.send(*self.accept)
 
+    def begin_observation(self, cmd):
+        if len(cmd) != 7 or not self.board.groups:
+            raise ValueError('OBS_FORMAT')
+        session = self.number(cmd[1], 1, 65535)
+        request = self.number(cmd[2], 1, 65535)
+        mode = self.number(cmd[3], 1, 10)
+        color = self.number(cmd[4], 0, 6)
+        ring = self.number(cmd[5], 0, 3)
+        slot = self.number(cmd[6], 0, 2)
+        if session != self.mission_session or self.state not in ('IDLE', 'OBSERVE'):
+            raise ValueError('OBS_SESSION')
+        key = (session, request, mode, color, ring, slot)
+        if self.observation == key:
+            return  # retry is idempotent; do not reset temporal confirmation
+        self.observation = key
+        self.state = 'OBSERVE'
+        self.stable = StablePoint()
+        self.obs_since = None
+        self.obs_origin = None
+        self.last_report = None
+        if mode == 1:
+            if self.source is None:
+                self.source = SourceStation(self.board.groups[0], self.materials)
+            else:
+                self.source.tracker.clear()
+                self.source.track_id = None
+
     def command(self, cmd):
         name = cmd[0]
-        if name in ('JOB', 'SCAN_BEGIN', 'ALIGN'):
+        if name == 'OBSERVE':
+            self.begin_observation(cmd)
+        elif name == 'OBS_END' and len(cmd) == 3:
+            if self.observation and tuple(int(x) for x in cmd[1:]) == self.observation[:2]:
+                self.idle()
+        elif name == 'PROGRESS' and len(cmd) == 5:
+            session = self.number(cmd[1], 1, 65535)
+            picks = self.number(cmd[2], 0, 12)
+            places = self.number(cmd[3], 0, 12)
+            done = self.number(cmd[4], 0, 1)
+            if session != self.mission_session or not self.board.groups:
+                raise ValueError('PROGRESS_SESSION')
+            if picks < self.board.picks or places < self.board.places:
+                return
+            self.board.picks, self.board.places = picks, places
+            self.board.step = min(25, picks + places + 1)
+            if done:
+                self.state = 'DONE'
+        elif name in ('JOB', 'SCAN_BEGIN', 'ALIGN'):
             request = ('JOB',) + cmd[1:] if name == 'SCAN_BEGIN' else cmd
             self.start(request, name == 'SCAN_BEGIN')
         elif cmd == ('RESET',):
@@ -423,8 +472,103 @@ class ElectricalApp:
             self.link.send('POS', 'MATERIAL', 0, dx, dy, cx, cy)
             self.last_report = now
 
+    @staticmethod
+    def view_roi(img, window):
+        if window is None or len(window) != 3:
+            return None
+        u,v,r = window
+        if r <= 0 or u-r < 0 or v-r < 0 or u+r >= img.width() or v+r >= img.height():
+            return None
+        return (u-r,v-r,2*r+1,2*r+1)
+
+    def color_face(self, img, roi, color, radius=None):
+        gray = img.to_grayscale(copy=True)
+        blobs = self.materials.color_blobs(img, roi)
+        faces = self.materials.material_candidates(img,gray,None,blobs)
+        if len(faces) != 1 or faces[0][0] != color:
+            return None
+        f=faces[0]
+        if radius is not None and not radius[0] <= f[3] <= radius[1]:
+            return None
+        return f[1],f[2]
+
+    def observed_point(self,img,now,mode,color,ring,slot):
+        # status 2 means explicit uncalibrated; never substitute a guessed window.
+        if mode == 1:
+            disk,_,_=self.source.disk_sample(img)
+            return (1,self.source.slot) if disk and self.source.slot else (0,None)
+        if mode == 2:
+            roi=self.view_roi(img,C.RAW_CLOSE_WINDOW)
+            if roi is None or C.RAW_CLOSE_TARGET is None:
+                return 2,None
+            blobs=img.find_blobs([C.MATERIAL_THRESHOLDS[color]],roi=roi,
+                                 pixels_threshold=C.BLOB_PIXELS_MIN,merge=False)
+            if len(blobs)!=1:
+                return 0,None
+            b=blobs[0]; point=(b.cx(),b.cy())
+            if not near(point,C.RAW_CLOSE_TARGET,C.RAW_CLOSE_TOL_PX):
+                return 0,None
+            return 1,point
+        if mode == 3:
+            p=self.stations.empty_ring(img,ring)
+            return (1,p) if p else (0,None)
+        if mode in (4,5,8,9):
+            station='ROUGH' if mode==4 else 'STORE'
+            p=self.stations.occupied_ring(img,station,ring,color)
+            if p is None:
+                return 0,None
+            if mode in (8,9):
+                lo,hi=C.STACK_BASE_RADIUS,C.STACK_TOP_RADIUS
+                if not lo or not hi or lo[0]>lo[1] or hi[0]>hi[1] or not (lo[1]<hi[0] or hi[1]<lo[0]):
+                    return 2,None
+                window=C.COVERED_WINDOWS['STORE'][ring]
+                roi=self.view_roi(img,window)
+                if roi is None:
+                    return 2,None
+                p=self.color_face(img,roi,color,lo if mode==8 else hi)
+            return (1,p) if p else (0,None)
+        if mode in (6,7):
+            window=C.TRAY_VIEW_WINDOWS[slot]
+            roi=self.view_roi(img,window)
+            if roi is None:
+                return 2,None
+            if mode==6:
+                p=self.color_face(img,roi,color)
+                return (1,p) if p else (0,None)
+            if C.TRAY_EMPTY_LAB is None:
+                return 2,None
+            if self.materials.color_blobs(img,roi):
+                return 0,None
+            empty=img.find_blobs([C.TRAY_EMPTY_LAB],roi=roi,x_stride=1,y_stride=1,
+                                 pixels_threshold=1,area_threshold=1,merge=False)
+            coverage=sum(b.pixels() for b in empty)/float(roi[2]*roi[3])
+            return (1,window[:2]) if coverage>=C.TRAY_EMPTY_FRACTION else (0,None)
+        p=self.stations.blue_home(img)
+        return (1,p) if p else (0,None)
+
+    def observation_frame(self,img,now):
+        session,request,mode,color,ring,slot=self.observation
+        status,point=self.observed_point(img,now,mode,color,ring,slot)
+        if status==1 and point is not None:
+            if self.obs_origin is None or not near(point,self.obs_origin,C.STATION_JITTER_PX):
+                self.obs_origin=point
+                self.obs_since=now
+            stable=self.stable.update(point,now)
+            hold=C.STILL_MS if mode==2 else C.OBS_STABLE_MS
+            if stable is None or time.ticks_diff(now,self.obs_since)<hold:
+                status=0
+        else:
+            self.obs_since=self.obs_origin=None
+            self.stable.reset()
+        if self.last_report is None or time.ticks_diff(now,self.last_report)>=C.OBS_REPORT_MS:
+            u,v=point if status==1 else (0,0)
+            self.link.send('OBSERVED',session,request,mode,status,int(u),int(v))
+            self.last_report=now
+
     def frame(self, img, now):
-        if self.state == 'QR':
+        if self.state == 'OBSERVE':
+            self.observation_frame(img,now)
+        elif self.state == 'QR':
             self.qr_frame(img, now)
         elif self.state == 'RING':
             self.ring_frame(img, now)

@@ -88,3 +88,17 @@ HOME_MIN_PIXELS = 1200
 # 电控 architecture-v2 使用 V4；原 V5 主控可显式选择 V5。
 UART_PROTOCOL = 'V4'
 RING_TARGET_X, RING_TARGET_Y = 160, 120
+
+# Car-linux V4 observation calibration: real QVGA images at fixed arm poses.
+# Windows are (u,v,half_size), None means the function refuses confirmation.
+RAW_CLOSE_WINDOW = None
+RAW_CLOSE_TARGET = None
+RAW_CLOSE_TOL_PX = 8
+TRAY_VIEW_WINDOWS = {0: None, 1: None, 2: None}
+TRAY_EMPTY_LAB = None
+TRAY_EMPTY_FRACTION = 0.75
+# Measured disjoint radius bands (pixels) at the SAME field observation height.
+STACK_BASE_RADIUS = None
+STACK_TOP_RADIUS = None
+OBS_REPORT_MS = 150
+OBS_STABLE_MS = 300

@@ -244,9 +244,27 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
 
     if (!strcmp(fields[0], "READY") && count == 2 && !strcmp(fields[1], "IDLE")) {
         if (Vision_RingActive(vision)) ring_fail(vision, "OPENMV_RESTART");
+        if (vision->observation.active) {
+            vision->observation.valid = 0U;
+            vision->observation.active = 0U;
+            vision->result = VISION_RESULT_ERROR;
+        }
         vision->ready = 1U;
+        vision->peer_ready = 1U;
         vision->rx_seq_valid = 0U;
         vision->phase = VISION_IDLE;
+        return;
+    }
+    if (!strcmp(fields[0],"OBSERVED") && count == 7) {
+        VisionObservation *o = &vision->observation;
+        if (!o->active || !parse_long(fields[1],&session) ||
+            !parse_long(fields[2],&step) || !parse_long(fields[3],&target) ||
+            !parse_long(fields[4],&dx) || !parse_long(fields[5],&cx) ||
+            !parse_long(fields[6],&cy) || session != o->session ||
+            step != o->request || target != o->mode || dx < 0 || dx > 2 ||
+            cx < 0 || cx >= 320 || cy < 0 || cy >= 240) return;
+        o->status=(uint8_t)dx; o->u=(uint16_t)cx; o->v=(uint16_t)cy;
+        o->time_ms=now_ms; o->valid=1U;
         return;
     }
     if (!strcmp(fields[0], "ACK") && count == 3 && !strcmp(fields[1], "JOB")) {
@@ -600,10 +618,65 @@ int Vision_StartJob(VisionContext *vision, unsigned code, uint32_t now_ms)
     return 1;
 }
 
+int Vision_RequestObservation(VisionContext *vision,uint16_t session,uint16_t request,
+    VisionObsMode mode,uint8_t color,uint8_t ring,uint8_t slot)
+{
+    char body[80]; int n;
+    if (!vision || !vision->ready || !vision->peer_ready ||
+        vision->phase!=VISION_IDLE || Vision_RingActive(vision) ||
+        session==0U || request==0U || mode<OBS_RAW_SLOT || mode>OBS_HOME ||
+        color>6U || ring>3U || slot>2U) return 0;
+    n=snprintf(body,sizeof(body),"OBSERVE,%u,%u,%u,%u,%u,%u",
+        (unsigned)session,(unsigned)request,(unsigned)mode,
+        (unsigned)color,(unsigned)ring,(unsigned)slot);
+    if (n<=0 || n>=(int)sizeof(body)) return 0;
+    vision->pos.valid=0U;
+    if (!vision->observation.active || vision->observation.session!=session ||
+        vision->observation.request!=request || vision->observation.mode!=(uint8_t)mode) {
+        memset(&vision->observation,0,sizeof(vision->observation));
+        vision->observation.session=session; vision->observation.request=request;
+        vision->observation.mode=(uint8_t)mode; vision->observation.active=1U;
+        vision->result=VISION_RESULT_NONE;
+    }
+    if (!Vision_SendBody(vision,body)) {
+        vision->observation.active=0U; return 0;
+    }
+    return 1;
+}
+
+const VisionObservation *Vision_GetObservation(const VisionContext *vision,uint32_t now)
+{
+    if (!vision || !vision->observation.active || !vision->observation.valid ||
+        (uint32_t)(now-vision->observation.time_ms)>VISION_POS_TIMEOUT_MS) return NULL;
+    return &vision->observation;
+}
+
+int Vision_EndObservation(VisionContext *vision)
+{
+    char body[48]; int n;
+    if (!vision) return 0;
+    if (!vision->observation.active) return 1;
+    n=snprintf(body,sizeof(body),"OBS_END,%u,%u",
+        (unsigned)vision->observation.session,(unsigned)vision->observation.request);
+    vision->observation.active=0U; vision->observation.valid=0U;
+    return n>0 && n<(int)sizeof(body) && Vision_SendBody(vision,body);
+}
+
+int Vision_ReportProgress(VisionContext *vision,uint16_t session,uint8_t picks,uint8_t places,uint8_t done)
+{
+    char body[48]; int n;
+    if (!vision || !vision->peer_ready || session==0U || picks>12U || places>12U || done>1U)
+        return 0;
+    n=snprintf(body,sizeof(body),"PROGRESS,%u,%u,%u,%u",
+        (unsigned)session,(unsigned)picks,(unsigned)places,(unsigned)done);
+    return n>0 && n<(int)sizeof(body) && Vision_SendBody(vision,body);
+}
+
 int Vision_Cancel(VisionContext *vision)
 {
     if (vision == NULL || !vision->ready) return 0;
     if (!Vision_SendBody(vision, "CANCEL")) return 0;
+    vision->observation.active=0U; vision->observation.valid=0U;
     vision->result = VISION_RESULT_CANCELLED;
     if (Vision_RingActive(vision)) ring_fail(vision, "CANCELLED");
     else {
@@ -799,7 +872,7 @@ void Vision_Poll(VisionContext *vision, uint32_t now_ms)
 {
     if (vision == NULL) return;
     drain_rx(vision, now_ms);
-    if (!vision->ready && (uint32_t)(now_ms - vision->last_probe_ms) >= 1000U) {
+    if (!vision->peer_ready && (uint32_t)(now_ms - vision->last_probe_ms) >= 1000U) {
         vision->last_probe_ms = now_ms;
         (void)Vision_SendBody(vision, "STATUS");
     }
