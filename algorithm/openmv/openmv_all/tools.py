@@ -988,9 +988,11 @@ class StationVision:
         # A measured window remains usable when all three numbers are covered.
         # Without one, obtain an identity from visible, numbered geometry this frame.
         gray = img.to_grayscale(copy=True)
-        window = C.COVERED_WINDOWS[station][ring]
+        # Prefer current numbered geometry; a taught window is only a fallback
+        # for the calibrated, repeatable field observation pose.
+        window = self.ring_window(gray, ring)
         if window is None:
-            window = self.ring_window(gray, ring)
+            window = C.COVERED_WINDOWS[station][ring]
         if window is None:
             return None
         x, y, r = window

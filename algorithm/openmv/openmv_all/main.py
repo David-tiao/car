@@ -346,6 +346,10 @@ class ElectricalApp:
         slot = self.number(cmd[6], 0, 2)
         if session != self.mission_session or self.state not in ('IDLE', 'OBSERVE'):
             raise ValueError('OBS_SESSION')
+        if mode in (1,2,4,5,6,7,8,9) and color not in range(1,7):
+            raise ValueError('OBS_COLOR')
+        if mode in (3,4,5,8,9) and ring not in (1,2,3):
+            raise ValueError('OBS_RING')
         key = (session, request, mode, color, ring, slot)
         if self.observation == key:
             return  # retry is idempotent; do not reset temporal confirmation
@@ -510,8 +514,19 @@ class ElectricalApp:
                 return 0,None
             return 1,point
         if mode == 3:
+            # Number alone does not prove the ring is empty.
             p=self.stations.empty_ring(img,ring)
-            return (1,p) if p else (0,None)
+            if p is None:
+                return 0,None
+            gray=img.to_grayscale(copy=True)
+            window=self.stations.ring_window(gray,ring)
+            roi=self.view_roi(img,window)
+            if roi is None:
+                return 0,None
+            faces=self.materials.material_candidates(img,gray,None,self.materials.color_blobs(img,roi))
+            if faces:
+                return 0,None
+            return 1,p
         if mode in (4,5,8,9):
             station='ROUGH' if mode==4 else 'STORE'
             p=self.stations.occupied_ring(img,station,ring,color)
@@ -550,7 +565,9 @@ class ElectricalApp:
         session,request,mode,color,ring,slot=self.observation
         status,point=self.observed_point(img,now,mode,color,ring,slot)
         if status==1 and point is not None:
-            if self.obs_origin is None or not near(point,self.obs_origin,C.STATION_JITTER_PX):
+            if (self.obs_origin is None or
+                    not near(point,self.obs_origin,C.STATION_JITTER_PX) or
+                    (self.stable.last is not None and time.ticks_diff(now,self.stable.last)>C.MAX_FRAME_GAP_MS)):
                 self.obs_origin=point
                 self.obs_since=now
             stable=self.stable.update(point,now)

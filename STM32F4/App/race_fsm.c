@@ -160,7 +160,7 @@ uint8_t Race_StartQrRoute(RaceFsm *race, const RaceFeedback *feedback, uint32_t 
  * uses odometry and an axis-aligned enclosing rectangle at each heading.
  * It cannot detect unmeasured wheel slip; measured margins are mandatory. */
 typedef struct { float x, y, yaw; } FieldPose;
-typedef struct { RaceAction a[RACE_MAX_ACTIONS]; uint8_t n; } FieldRoute;
+typedef struct { RaceAction a[RACE_MAX_ACTIONS]; uint8_t n, slow_from; } FieldRoute;
 
 static float start_heading(const RaceFsm *race)
 {
@@ -290,6 +290,20 @@ static uint8_t field_dock(FieldRoute *r,const RaceFsm *race,RaceFieldLeg leg,
     FieldPose d=dock(station);
     return field_move(r,race,leg,p,d.x,d.y) && field_turn(r,race,leg,p,d.yaw);
 }
+/* Only the final short approach uses search speed. Longer perimeter legs
+ * keep the existing position-loop braking profile and cruise limit. */
+static uint8_t field_arrive(FieldRoute *r,const RaceFsm *race,RaceFieldLeg leg,
+                            FieldPose *p,RaceFieldStation station)
+{
+    FieldPose d=dock(station);
+    float dx=d.x-p->x,dy=d.y-p->y,len=hypotf(dx,dy);
+    if (len>RACE_DOCK_DECEL_DIST_M) {
+        float k=RACE_DOCK_DECEL_DIST_M/len;
+        if (!field_move(r,race,leg,p,d.x-k*dx,d.y-k*dy)) return 0U;
+    }
+    r->slow_from=r->n;
+    return field_dock(r,race,leg,p,station);
+}
 static uint8_t field_scan(FieldRoute *r)
 {
     if (r->n >= RACE_MAX_ACTIONS) return 0U;
@@ -312,9 +326,8 @@ uint8_t Race_StartFieldQr(RaceFsm *race,const RaceFeedback *f,uint32_t now)
     if (!field_move(&r,race,FIELD_START_QR,&p,b,p.y) ||
         !field_move(&r,race,FIELD_START_QR,&p,b,y) ||
         !field_move(&r,race,FIELD_START_QR,&p,h,y) ||
-        !field_move(&r,race,FIELD_START_QR,&p,q.x,q.y) ||
-        !field_turn(&r,race,FIELD_START_QR,&p,q.yaw)) goto invalid;
-    slow=r.n>0U ? (uint8_t)(r.n-1U) : 0U;
+        !field_arrive(&r,race,FIELD_START_QR,&p,FIELD_STATION_QR)) goto invalid;
+    slow=r.slow_from;
     if (!field_scan(&r) ||
         !field_move(&r,race,FIELD_START_QR,&p,q.x,q.y+RACE_QR_SEARCH_OFFSET_M) ||
         !field_scan(&r) ||
@@ -333,7 +346,7 @@ static uint8_t field_begin(RaceFsm *race,FieldRoute *r,RaceFieldLeg leg,uint32_t
     if (!r->n || r->n > RACE_MAX_ACTIONS) return 0U;
     memcpy(race->actions,r->a,r->n*sizeof(RaceAction));
     race->action_count=r->n; race->action_index=0U; race->field_leg=(uint8_t)leg;
-    race->slow_from=leg==FIELD_LOCAL?0U:(uint8_t)(r->n-1U);
+    race->slow_from=leg==FIELD_LOCAL?0U:r->slow_from;
     race->state=RACE_RUNNING;
     enter_action(race,now);
     return 1U;
@@ -381,13 +394,14 @@ uint8_t Race_StartFieldLeg(RaceFsm *race,RaceFieldLeg leg,const RaceFeedback *f,
         if (!field_move(&r,race,leg,&p,l,race->zone==1U?h:l) ||
             !field_move(&r,race,leg,&p,b,race->zone==1U?h:l) ||
             !field_turn(&r,race,leg,&p,home.yaw) ||
-            !field_move(&r,race,leg,&p,b,home.y) ||
-            !field_move(&r,race,leg,&p,home.x,home.y) ||
+            !field_move(&r,race,leg,&p,b,home.y)) goto invalid;
+        r.slow_from=r.n;
+        if (!field_move(&r,race,leg,&p,home.x,home.y) ||
             !footprint(home,race->zone,leg,1U)) goto invalid;
         return field_begin(race,&r,leg,now);
     default: goto invalid;
     }
-    if (!field_dock(&r,race,leg,&p,goal)) goto invalid;
+    if (!field_arrive(&r,race,leg,&p,goal)) goto invalid;
     return field_begin(race,&r,leg,now);
 invalid:
     Race_Fail(race,RACE_ERROR_BOUNDARY);
@@ -464,7 +478,9 @@ void Race_Tick(RaceFsm *race, const RaceFeedback *feedback, uint32_t now)
         return;
     }
     reached = still(feedback) &&
-              hypotf(race->target_x - feedback->x, race->target_y - feedback->y) <= RACE_POSITION_TOL_M &&
+              hypotf(race->target_x - feedback->x, race->target_y - feedback->y) <=
+                 ((race->field_mode && race->field_leg==FIELD_LOCAL)?
+                   RACE_LOCAL_POSITION_TOL_M:RACE_POSITION_TOL_M) &&
               fabsf(wrap_yaw(race->target_yaw - feedback->yaw)) <= RACE_YAW_TOL_RAD;
     if (!reached) {
         race->holding = 0U;

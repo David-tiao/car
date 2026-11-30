@@ -138,8 +138,8 @@ typedef enum {
     M_POST_FIELD_VIEW, M_POST_FIELD_OBS, M_POST_FIELD_ZERO,
     M_POST_TRAY_VIEW, M_POST_TRAY_OBS, M_POST_TRAY_ZERO
 } MissionStage;
-typedef enum { VIEW_IDLE, VIEW_LIFT, VIEW_ROTATE, VIEW_READY,
-               VIEW_HOME, VIEW_LOWER, VIEW_DONE, VIEW_FAULT } ViewStage;
+typedef enum { VIEW_IDLE, VIEW_LIFT, VIEW_ROTATE, VIEW_TRAY_TURN, VIEW_READY,
+               VIEW_HOME, VIEW_TRAY_HOME, VIEW_LOWER, VIEW_DONE, VIEW_FAULT } ViewStage;
 typedef enum { VIEW_QR, VIEW_FIELD, VIEW_TRAY } ViewKind;
 static MissionStage s_mission_stage;
 static ViewStage s_view;
@@ -195,7 +195,6 @@ static uint8_t start_view_lift(int32_t steps)
 }
 static void view_begin(ViewKind kind,uint8_t slot,uint32_t now)
 {
-    static const float angles[3]={90.0f,0.0f,270.0f};
     if ((s_view!=VIEW_IDLE && s_view!=VIEW_DONE) ||
         slot>=3U || !PickFsm_IsReady(&s_pick)) { s_view=VIEW_FAULT; return; }
     Mecanum_Stop(s_chassis);
@@ -206,7 +205,6 @@ static void view_begin(ViewKind kind,uint8_t slot,uint32_t now)
     s_view_since=now;
     if (!start_view_lift(s_view_steps)) { s_view=VIEW_FAULT; return; }
     /* Tray angle command is issued only after lifting to measured clearance. */
-    (void)angles;
     s_view=VIEW_LIFT;
 }
 static void view_end(uint32_t now)
@@ -215,7 +213,6 @@ static void view_end(uint32_t now)
     s_view_since=now;
     if (s_view_kind==VIEW_TRAY) {
         PickMotion_SetHolder(&s_pick_config,PICK_HOLDER_HOME);
-        PickMotion_SetTrayHome(&s_pick_config);
         s_view=VIEW_HOME;
     } else {
         if (!start_view_lift(-s_view_steps)) { s_view=VIEW_FAULT; return; }
@@ -236,17 +233,28 @@ static void view_poll(uint32_t now)
         if (!AppStepper_IsBusy(STEPPER_AXIS_1)) {
             if (s_view_kind==VIEW_TRAY) {
                 PickMotion_SetHolder(&s_pick_config,PICK_HOLDER_PLACE);
-                PickMotion_SetReverseTray(&s_pick_config,angles[s_obs_slot]);
                 s_view=VIEW_ROTATE; s_view_since=now;
             } else s_view=VIEW_READY;
         }
         break;
     case VIEW_ROTATE:
-        if (!Servo_IsBusy(SERVO_2) && !Servo_IsBusy(SERVO_3)) s_view=VIEW_READY;
+        if (!Servo_IsBusy(SERVO_2)) {
+            PickMotion_SetReverseTray(&s_pick_config,angles[s_obs_slot]);
+            s_view=VIEW_TRAY_TURN;s_view_since=now;
+        } else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
+        break;
+    case VIEW_TRAY_TURN:
+        if (!Servo_IsBusy(SERVO_3)) s_view=VIEW_READY;
         else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
         break;
     case VIEW_HOME:
-        if (!Servo_IsBusy(SERVO_2) && !Servo_IsBusy(SERVO_3)) {
+        if (!Servo_IsBusy(SERVO_2)) {
+            PickMotion_SetTrayHome(&s_pick_config);
+            s_view=VIEW_TRAY_HOME;s_view_since=now;
+        } else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
+        break;
+    case VIEW_TRAY_HOME:
+        if (!Servo_IsBusy(SERVO_3)) {
             if (!start_view_lift(-s_view_steps)) s_view=VIEW_FAULT;
             else { s_view=VIEW_LOWER; s_view_since=now; }
         } else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
@@ -323,6 +331,9 @@ static uint8_t align_step(const VisionObservation *o,const RaceFeedback *f,uint3
     if (!isfinite(len) || len<=0.0f) return 0U;
     if (len>RACE_LOCAL_SEARCH_STEP_M) {
         dx*=RACE_LOCAL_SEARCH_STEP_M/len;dy*=RACE_LOCAL_SEARCH_STEP_M/len;
+    } else if (len<2.0f*RACE_LOCAL_POSITION_TOL_M) {
+        dx*=2.0f*RACE_LOCAL_POSITION_TOL_M/len;
+        dy*=2.0f*RACE_LOCAL_POSITION_TOL_M/len;
     }
     co=cosf(f->yaw);si=sinf(f->yaw);
     if (!obs_end() || !Race_StartFieldLocal(&s_race,co*dx-si*dy,si*dx+co*dy,f,now))
@@ -352,7 +363,8 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
     view_poll(now);
     if (s_view==VIEW_FAULT) { mission_fail(RACE_ERROR_ARM); return; }
     if (!f->imu_valid || !RaceVision_Healthy()) { mission_fail(!f->imu_valid?RACE_ERROR_IMU:RACE_ERROR_LINK); return; }
-    if (s_race.state==RACE_TASK && !Race_FieldPoseSafe(&s_race,f)) {
+    if ((s_race.state==RACE_TASK || s_race.state==RACE_RUNNING) &&
+        !Race_FieldPoseSafe(&s_race,f)) {
         mission_fail(RACE_ERROR_BOUNDARY);return;
     }
     if (s_pick.state==PICK_FAULT || s_pick.state==PICK_ABORTED) {
@@ -791,6 +803,9 @@ void AppRace_Poll(void)
             Mecanum_SetSpeedLimit(s_chassis,
                 s_race.action_index>=s_race.slow_from?RACE_SEARCH_SPEED_MPS:RACE_MOVE_SPEED_MPS,
                 RACE_TURN_SPEED_RADPS);
+            Mecanum_SetTolerance(s_chassis,
+                0.5f*(s_race.field_leg==FIELD_LOCAL?RACE_LOCAL_POSITION_TOL_M:RACE_POSITION_TOL_M),
+                RACE_YAW_TOL_RAD*0.5f);
 #endif
             Mecanum_SetPositionMode(s_chassis, s_race.target_x, s_race.target_y, s_race.target_yaw);
         }
