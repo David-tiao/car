@@ -169,9 +169,9 @@ static float start_heading(const RaceFsm *race)
 
 static FieldPose field_start(const RaceFsm *race)
 {
-    return (FieldPose){RACE_FIELD_SIZE_M - RACE_START_CENTER_M,
-        race->zone == 1U ? RACE_FIELD_SIZE_M - RACE_START_CENTER_M :
-                           RACE_START_CENTER_M, start_heading(race)};
+    return (FieldPose){race->zone == 1U ? RACE_ZONE1_START_X_M : RACE_ZONE2_START_X_M,
+        race->zone == 1U ? RACE_ZONE1_START_Y_M : RACE_ZONE2_START_Y_M,
+        start_heading(race)};
 }
 
 static FieldPose field_pose(const RaceFsm *race, const RaceFeedback *f)
@@ -193,13 +193,23 @@ static uint8_t overlaps(float x, float y, float hx, float hy,
 
 static uint8_t footprint(FieldPose p, uint8_t zone, RaceFieldLeg leg, uint8_t home)
 {
-    float hx, hy, c, a;
+    float hx, hy, c, a, cx, cy, ox, oy;
     float size = RACE_FIELD_SIZE_M;
-    if (!(RACE_BODY_LENGTH_M > 0.0f && RACE_BODY_WIDTH_M > 0.0f &&
+    if (!(RACE_BODY_FRONT_M > 0.0f && RACE_BODY_REAR_M > 0.0f &&
+          RACE_BODY_LEFT_M > 0.0f && RACE_BODY_RIGHT_M > 0.0f &&
+          RACE_BODY_LENGTH_M > 0.0f && RACE_BODY_WIDTH_M > 0.0f &&
           RACE_BODY_LENGTH_M <= 0.300f && RACE_BODY_WIDTH_M <= 0.300f &&
           RACE_FIELD_MARGIN_M >= 0.0f) ||
         !isfinite(p.x) || !isfinite(p.y) || !isfinite(p.yaw)) return 0U;
-    c = fabsf(cosf(p.yaw)); a = fabsf(sinf(p.yaw));
+    /* Convert the offset geometric centre to field coordinates before
+     * enclosing the rotated rectangle. The reference can be asymmetric. */
+    c = cosf(p.yaw); a = sinf(p.yaw);
+    ox = (RACE_BODY_FRONT_M - RACE_BODY_REAR_M)*0.5f;
+    oy = (RACE_BODY_LEFT_M - RACE_BODY_RIGHT_M)*0.5f;
+    cx = p.x+c*ox-a*oy;
+    cy = p.y+a*ox+c*oy;
+    p.x=cx; p.y=cy;
+    c=fabsf(c); a=fabsf(a);
     hx = (c*RACE_BODY_LENGTH_M + a*RACE_BODY_WIDTH_M)*0.5f + RACE_FIELD_MARGIN_M;
     hy = (a*RACE_BODY_LENGTH_M + c*RACE_BODY_WIDTH_M)*0.5f + RACE_FIELD_MARGIN_M;
     if (p.x-hx < 0 || p.y-hy < 0 || p.x+hx > size || p.y+hy > size)
@@ -320,6 +330,7 @@ uint8_t Race_StartFieldQr(RaceFsm *race,const RaceFeedback *f,uint32_t now)
     uint8_t slow;
     if (race == NULL || race->state != RACE_READY || !valid_feedback(f) || !still(f)) return 0U;
     p=field_start(race); y=race->zone == 1U ? b : RACE_FIELD_BYPASS_M;
+    if (!footprint(p,race->zone,FIELD_START_QR,1U)) goto invalid;
     q=dock(FIELD_STATION_QR);
     /* Exit selected blue zone via its inner edge, then the right lane.
      * Do not turn while constrained by the blue/yellow corner. */
@@ -406,6 +417,48 @@ uint8_t Race_StartFieldLeg(RaceFsm *race,RaceFieldLeg leg,const RaceFeedback *f,
 invalid:
     Race_Fail(race,RACE_ERROR_BOUNDARY);
     return 0U;
+}
+
+/* Pure route preflight, foreground only; static scratch avoids nesting a
+ * second RaceFsm on the small embedded stack. No motors or UART called. */
+static RaceFeedback nominal_feedback(const RaceFsm *race,FieldPose p)
+{
+    RaceFeedback f={0};
+    FieldPose start=field_start(race);
+    float a=race->origin_yaw-start.yaw;
+    float dx=p.x-start.x,dy=p.y-start.y;
+    f.x=race->origin_x+cosf(a)*dx-sinf(a)*dy;
+    f.y=race->origin_y+sinf(a)*dx+cosf(a)*dy;
+    f.yaw=wrap_yaw(p.yaw+a);
+    f.imu_valid=1U;
+    return f;
+}
+
+uint8_t Race_PreflightField(uint8_t zone,const RaceFeedback *initial,uint32_t now)
+{
+    static RaceFsm probe;
+    RaceFeedback f;
+    FieldPose p;
+    int i;
+    if (!valid_feedback(initial) || !still(initial)) return 0U;
+    Race_Init(&probe);
+    if (!Race_SelectZone(&probe,zone) || !Race_StartFieldQr(&probe,initial,now)) return 0U;
+    /* Every possible QR scan stop must permit the onward perimeter leg. */
+    for (i=-1;i<=1;i++) {
+        p=dock(FIELD_STATION_QR);
+        p.y+=(float)i*RACE_QR_SEARCH_OFFSET_M;
+        f=nominal_feedback(&probe,p);
+        probe.state=RACE_TASK;
+        if (!Race_StartFieldLeg(&probe,FIELD_QR_RAW,&f,now)) return 0U;
+    }
+    p=dock(FIELD_STATION_RAW); f=nominal_feedback(&probe,p); probe.state=RACE_TASK;
+    if (!Race_StartFieldLeg(&probe,FIELD_RAW_ROUGH,&f,now)) return 0U;
+    p=dock(FIELD_STATION_ROUGH); f=nominal_feedback(&probe,p); probe.state=RACE_TASK;
+    if (!Race_StartFieldLeg(&probe,FIELD_ROUGH_STORE,&f,now)) return 0U;
+    p=dock(FIELD_STATION_STORE); f=nominal_feedback(&probe,p); probe.state=RACE_TASK;
+    if (!Race_StartFieldLeg(&probe,FIELD_STORE_RAW,&f,now)) return 0U;
+    probe.state=RACE_TASK;
+    return Race_StartFieldLeg(&probe,FIELD_STORE_HOME,&f,now);
 }
 
 uint8_t Race_StartFieldLocal(RaceFsm *race,float dx,float dy,

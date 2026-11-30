@@ -795,6 +795,8 @@ void AppRace_Poll(void)
         if (Race_SelectZone(&s_race, zone)) {
 #if RACE_FULL_MISSION
             if (!mission_config_valid()) Race_Fail(&s_race,RACE_ERROR_CONFIG);
+            else if (!Race_PreflightField(zone,&current,now))
+                Race_Fail(&s_race,RACE_ERROR_BOUNDARY);
             else if (Race_StartFieldQr(&s_race,&current,now)) {
                 s_mission=1U;s_route_dirty=1U;s_qr_started=0U;
                 mission_watch_start(&current,now);

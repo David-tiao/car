@@ -87,8 +87,18 @@
 /* Field coordinates: lower-left origin, +X right, +Y up, CCW radians.
  * TODO_CALIBRATION: measured complete non-arm footprint and start heading.
  * Candidate lane/dock values are NOT validated for the real chassis. */
-#define RACE_BODY_LENGTH_M          0.0f
-#define RACE_BODY_WIDTH_M           0.0f
+/* Distances from odometry reference to actual non-arm envelope in body axes. */
+#define RACE_BODY_FRONT_M           0.0f
+#define RACE_BODY_REAR_M            0.0f
+#define RACE_BODY_LEFT_M            0.0f
+#define RACE_BODY_RIGHT_M           0.0f
+#define RACE_BODY_LENGTH_M          (RACE_BODY_FRONT_M + RACE_BODY_REAR_M)
+#define RACE_BODY_WIDTH_M           (RACE_BODY_LEFT_M + RACE_BODY_RIGHT_M)
+/* Reference point, not necessarily geometric centre of the vehicle. */
+#define RACE_ZONE1_START_X_M        (RACE_FIELD_SIZE_M - RACE_START_CENTER_M)
+#define RACE_ZONE1_START_Y_M        (RACE_FIELD_SIZE_M - RACE_START_CENTER_M)
+#define RACE_ZONE2_START_X_M        (RACE_FIELD_SIZE_M - RACE_START_CENTER_M)
+#define RACE_ZONE2_START_Y_M        RACE_START_CENTER_M
 #define RACE_FIELD_MARGIN_M         0.020f
 #define RACE_FIELD_LANE_M           0.350f
 #define RACE_FIELD_BYPASS_M         0.425f

@@ -86,6 +86,7 @@ uint8_t Race_RunActions(RaceFsm *race, const RaceAction *actions, uint8_t count,
                        const RaceFeedback *feedback, uint32_t now);
 uint8_t Race_StartQrRoute(RaceFsm *race, const RaceFeedback *feedback, uint32_t now);
 /* Field route APIs preserve the initial odometry frame and QR task. */
+uint8_t Race_PreflightField(uint8_t zone,const RaceFeedback *initial,uint32_t now);
 uint8_t Race_StartFieldQr(RaceFsm *race, const RaceFeedback *feedback, uint32_t now);
 uint8_t Race_StartFieldLeg(RaceFsm *race, RaceFieldLeg leg,
                           const RaceFeedback *feedback, uint32_t now);

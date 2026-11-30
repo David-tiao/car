@@ -6,7 +6,7 @@
 | ID | 测量项目 | 已有值（非实测） | 实测 |
 |---|---|---|---|
 | A01 | 含轮、车槽、载物的非机械臂最大长宽高，启动收拢整机长宽高 | 启停区300×300mm；整机启动限制以规则为准 | TODO mm |
-| A02 | 里程计参考中心到前后左右最外缘距离（满载与空载） | 当前包络假定对称 | TODO 四值mm |
+| A02 | 里程计参考中心到前后左右最外缘距离（满载与空载） | 四边独立，全部为0待测 | TODO 四值mm |
 | A03 | vx>0、vy>0、yaw>0真实方向 | 俯视照片画箭头；不要由外观猜 | TODO |
 | A04 | 轮径、轴距、轮距、编码器每轮一圈计数及减速比 | 80/186/220mm，440，1.0 | TODO 确认 |
 | A05 | 两启停区实际放车中心及车体/夹爪朝向 | (2250,2250)/(2250,150)mm；航向均0初值 | TODO mm/deg |
@@ -25,7 +25,7 @@
 | ROUGH | 1200,350 | -90 | TODO |
 | STORE | 350,1200 | 180 | TODO |
 
-**先核对净空：** 当前地图右侧绕角通道250mm，默认每边20mm裕量，仅允许210mm横向投影；轮距220mm不等于整车宽。启动/回区300mm，默认裕量下轴对齐投影≤260mm。若实车不能通过，必须改路线/姿态或按裁判明确的蓝区通行规则重算，不得缩小真实尺寸。地图：[zones.json](../../sim2real/web/assets/zones.json)。配置：RACE_BODY_LENGTH/WIDTH_M、RACE_ZONE1/2_HEADING_RAD、RACE_FIELD_MARGIN/LANE/BYPASS_M、RACE_FIELD_*_YAW_RAD；工位中心当前由 race_fsm.c:dock()生成，非对称包络需改代码。
+**先核对净空：** 当前地图右侧绕角通道250mm，默认每边20mm裕量，仅允许210mm横向投影；轮距220mm不等于整车宽。启动/回区300mm，默认裕量下轴对齐投影≤260mm。若实车不能通过，必须改路线/姿态或按裁判明确的蓝区通行规则重算，不得缩小真实尺寸。地图：[zones.json](../../sim2real/web/assets/zones.json)。配置：RACE_BODY_FRONT/REAR/LEFT/RIGHT_M（长宽由四边计算）、RACE_ZONE1/2_START_X/Y_M、RACE_ZONE1/2_HEADING_RAD、RACE_FIELD_MARGIN/LANE/BYPASS_M、RACE_FIELD_*_YAW_RAD；工位中心当前由 race_fsm.c:dock()生成，当前已支持非对称包络。启动前预检初始整车入区、全部名义外围腿与三种QR停靠位置；不能代替实车净空验证。
 
 ## B 机械与相机
 | ID | 测量项目 | 代码初值/映射 | 实测 |
