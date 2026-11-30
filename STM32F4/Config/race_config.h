@@ -76,6 +76,13 @@
 #define RACE_PICK_DIRECTION_SETTLE_MS 30U
 #define RACE_IMU_STALE_MS           250U
 #define RACE_WARMUP_MS              18000U
+/* Competition inactivity guard. Arm progress is an open-loop estimate,
+ * not proof of physical movement or a substitute for referee timing. */
+#define RACE_NO_PROGRESS_TIMEOUT_MS 15000U
+#define RACE_PROGRESS_DIST_M        0.002f
+#define RACE_PROGRESS_YAW_RAD       0.020f
+#define RACE_PROGRESS_SERVO_DEG      0.5f
+#define RACE_SLIP_STOP_HOLD_MS       500U
 
 /* Field coordinates: lower-left origin, +X right, +Y up, CCW radians.
  * TODO_CALIBRATION: measured complete non-arm footprint and start heading.

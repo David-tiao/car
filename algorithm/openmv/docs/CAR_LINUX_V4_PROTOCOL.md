@@ -54,3 +54,5 @@ session/request=1..65535，独立于线帧SEQ；request本场递增。color=0无
 | STATUS,state、ACK,ALIGN,ring,session | MV→F4 | 状态/兼容确认；STATUS,state当前电控无专用解析 |
 
 时序：STATUS→READY；R+JOB→ACK→QR→ACK,QR→DONE,QR→IDLE；每次对位/抓放前后OBSERVE→OBSERVED→OBS_END；STM32完成真实前后确认才PROGRESS。观测150ms初值、STM32本地接收新鲜度450ms、重试500ms、等待12s；相机时间戳未在线传。OBS_END/PROGRESS无确认、重启/丢帧与显示一致性需联调；不能宣称可靠交付。兼容V5及旧#SEQ不用于非零会话比赛主流程。
+
+规则复核后：STM32以READY,IDLE接收次数作为本地peer_epoch，启动后收到新的READY即锁存故障；不增加线帧字段。扫码超时重试先CANCEL并等IDLE、机械收回后才行驶。均待联合验证。

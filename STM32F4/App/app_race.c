@@ -131,7 +131,7 @@ static uint8_t warmed_up(uint32_t now)
 /* One mission coordinator owns every route, camera pose and arm operation.
  * All timeouts use unsigned tick differences; no blocking waits. */
 typedef enum {
-    M_QR, M_QR_IDLE, M_QR_ZERO, M_FIRST_RAW, M_NEXT, M_ROUTE,
+    M_QR, M_QR_RETRY_ZERO, M_QR_IDLE, M_QR_ZERO, M_FIRST_RAW, M_NEXT, M_ROUTE,
     M_PRE_TRAY_VIEW, M_PRE_TRAY_OBS, M_PRE_TRAY_ZERO,
     M_FIELD_VIEW, M_ALIGN, M_LOCAL, M_FIELD_ZERO,
     M_ARM, M_RAW_CLOSE, M_ARM_RESET,
@@ -152,6 +152,9 @@ static uint8_t s_mission, s_qr_started, s_route_dirty, s_searches, s_corrections
 static uint8_t s_is_pick, s_is_raw, s_obs_color, s_obs_ring, s_obs_slot;
 static RaceFieldStation s_station;
 static VisionObsMode s_before_field, s_after_field;
+static uint32_t s_peer_epoch, s_progress_since, s_slip_since, s_progress_steps;
+static float s_progress_x, s_progress_y, s_progress_yaw, s_progress_servo[SERVO_COUNT];
+static uint8_t s_slip_pending;
 
 static uint8_t matrix_valid(float a,float b,float c,float d)
 {
@@ -186,6 +189,54 @@ static void mission_stage(MissionStage stage,uint32_t now)
 static void mission_fail(RaceError error)
 {
     Race_Fail(&s_race,error);
+}
+/* No synthetic movement to reset the inactivity timer. Actual chassis
+ * odometry plus generated lift/servo progress are the available proxies.
+ * Open-loop mechanics cannot prove actual displacement. */
+static void mission_watch_start(const RaceFeedback *f,uint32_t now)
+{
+    unsigned i;
+    s_peer_epoch=Vision_GetDefault()->peer_epoch;
+    s_progress_since=now; s_slip_pending=0U; s_slip_since=now;
+    s_progress_x=f->x; s_progress_y=f->y; s_progress_yaw=f->yaw;
+    s_progress_steps=AppStepper_GetRemainingSteps(STEPPER_AXIS_1);
+    for (i=0U;i<SERVO_COUNT;i++) s_progress_servo[i]=Servo_GetAngle((uint8_t)i);
+}
+static uint8_t mission_watch_poll(const RaceFeedback *f,uint32_t now)
+{
+    unsigned i; uint8_t progress=0U, slipping;
+    uint32_t remaining=AppStepper_GetRemainingSteps(STEPPER_AXIS_1);
+    uint32_t irq=__get_PRIMASK();
+    float yaw_delta=f->yaw-s_progress_yaw;
+    __disable_irq();
+    slipping=MecanumChassis_GetNav()->slipping;
+    __set_PRIMASK(irq);
+    if (Vision_GetDefault()->peer_epoch!=s_peer_epoch) {
+        mission_fail(RACE_ERROR_LINK); return 0U;
+    }
+    if (slipping) {
+        if (!s_slip_pending) { s_slip_pending=1U;s_slip_since=now; }
+        else if ((uint32_t)(now-s_slip_since)>=RACE_SLIP_STOP_HOLD_MS) {
+            mission_fail(RACE_ERROR_SLIP); return 0U;
+        }
+    } else s_slip_pending=0U;
+    if (hypotf(f->x-s_progress_x,f->y-s_progress_y)>=RACE_PROGRESS_DIST_M ||
+        fabsf(atan2f(sinf(yaw_delta),cosf(yaw_delta)))>=RACE_PROGRESS_YAW_RAD) {
+        s_progress_x=f->x;s_progress_y=f->y;s_progress_yaw=f->yaw;progress=1U;
+    }
+    if (remaining<s_progress_steps) progress=1U;
+    s_progress_steps=remaining;
+    for (i=0U;i<SERVO_COUNT;i++) {
+        float angle=Servo_GetAngle((uint8_t)i);
+        if (fabsf(angle-s_progress_servo[i])>=RACE_PROGRESS_SERVO_DEG) {
+            s_progress_servo[i]=angle;progress=1U;
+        }
+    }
+    if (progress) s_progress_since=now;
+    if ((uint32_t)(now-s_progress_since)>=RACE_NO_PROGRESS_TIMEOUT_MS) {
+        mission_fail(RACE_ERROR_NO_PROGRESS);return 0U;
+    }
+    return 1U;
 }
 static uint8_t start_view_lift(int32_t steps)
 {
@@ -369,6 +420,18 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
     }
     if (s_pick.state==PICK_FAULT || s_pick.state==PICK_ABORTED) {
         mission_fail(RACE_ERROR_ARM);return;
+    }
+    if (!mission_watch_poll(f,now)) return;
+    if (s_mission_stage==M_QR_RETRY_ZERO) {
+        /* Scan timeout already selected the next route action, but never
+         * dispatch it until the observation pose is safely retracted. */
+        if (s_view==VIEW_DONE && vision->phase==VISION_IDLE) {
+            s_race.entered_ms=now;
+            s_route_dirty=1U;
+            mission_stage(M_QR,now);
+        } else if ((uint32_t)(now-s_stage_since)>=RACE_PICK_LIFT_TIMEOUT_MS)
+            mission_fail(RACE_ERROR_ARM);
+        return;
     }
     if (s_mission_stage==M_QR) {
         if (s_race.state==RACE_DONE) {
@@ -734,6 +797,7 @@ void AppRace_Poll(void)
             if (!mission_config_valid()) Race_Fail(&s_race,RACE_ERROR_CONFIG);
             else if (Race_StartFieldQr(&s_race,&current,now)) {
                 s_mission=1U;s_route_dirty=1U;s_qr_started=0U;
+                mission_watch_start(&current,now);
                 mission_stage(M_QR,now);
             }
 #else
@@ -744,15 +808,21 @@ void AppRace_Poll(void)
     }
  #endif
 #if RACE_FULL_MISSION
-    if (!(s_mission && s_mission_stage==M_QR && s_race.state==RACE_RUNNING &&
-          s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN && !s_qr_started))
+    if (!(s_mission && (s_mission_stage==M_QR_RETRY_ZERO ||
+          (s_mission_stage==M_QR && s_race.state==RACE_RUNNING &&
+           s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN && !s_qr_started))))
         Race_Tick(&s_race,&current,now);
     if (s_mission && was_scan && s_race.state==RACE_RUNNING &&
         s_race.action_index!=previous_index) {
         /* Failed QR view: close old session before moving to next search point. */
         RaceVision_EndScan();
-        (void)Vision_Cancel(Vision_GetDefault());
-        s_qr_started=0U;
+        Mecanum_Stop(s_chassis);
+        if (!Vision_Cancel(Vision_GetDefault())) mission_fail(RACE_ERROR_LINK);
+        else {
+            s_qr_started=0U;
+            view_end(now);
+            mission_stage(M_QR_RETRY_ZERO,now);
+        }
     }
     if (s_mission && s_race.state!=RACE_FAULT && s_race.state!=RACE_ABORTED) {
         if (PickFsm_IsActive(&s_pick) || s_pick.state==PICK_RESETTING) PickFsm_Poll(&s_pick,now);
@@ -789,6 +859,9 @@ void AppRace_Poll(void)
     }
 #endif /* RACE_FULL_MISSION */
     if (s_race.state == RACE_RUNNING &&
+#if RACE_FULL_MISSION
+        !(s_mission && s_mission_stage==M_QR_RETRY_ZERO) &&
+#endif
         (previous_state != RACE_RUNNING || previous_index != s_race.action_index
 #if RACE_FULL_MISSION
          || s_route_dirty

@@ -251,6 +251,7 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
         }
         vision->ready = 1U;
         vision->peer_ready = 1U;
+        vision->peer_epoch++;
         vision->rx_seq_valid = 0U;
         vision->phase = VISION_IDLE;
         return;

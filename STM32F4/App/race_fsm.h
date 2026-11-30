@@ -32,7 +32,9 @@ typedef enum {
     RACE_ERROR_LOOP_STALL,
     RACE_ERROR_BOUNDARY,
     RACE_ERROR_VISION_CHECK,
-    RACE_ERROR_ARM
+    RACE_ERROR_ARM,
+    RACE_ERROR_NO_PROGRESS,
+    RACE_ERROR_SLIP
 } RaceError;
 
 typedef enum {

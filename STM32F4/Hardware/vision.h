@@ -105,6 +105,7 @@ typedef struct {
     uint8_t uart_byte;
     uint8_t ready;
     uint8_t peer_ready;
+    uint32_t peer_epoch;
     uint8_t tx_fault;
     uint8_t rx_seq_valid;
     uint16_t rx_seq;
