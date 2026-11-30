@@ -66,6 +66,7 @@ typedef struct {
     uint8_t holding;
     uint8_t qr_valid;
     uint8_t field_mode, field_leg, slow_from;
+    uint8_t picks, places;
     uint32_t entered_ms;
     uint32_t hold_since_ms;
     uint32_t scan_session;

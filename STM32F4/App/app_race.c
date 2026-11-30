@@ -5,6 +5,9 @@
 #include "vision.h"
 #include "app_imu.h"
 #include "app_pick_fsm.h"
+#include "app_pick_motion.h"
+#include <math.h>
+#include <stdlib.h>
 #include "app_stepper_openloop.h"
 #include "bsp_servo.h"
 #include "race_task_plan.h"
@@ -12,6 +15,11 @@
 #include <string.h>
 
 #if APP_RUN_MODE == APP_MODE_RACE
+#if (RACE_PICK_ENABLE != 0U) && (RACE_PICK_DIRECT_KEY_TEST == 0U)
+#define RACE_FULL_MISSION 1
+#else
+#define RACE_FULL_MISSION 0
+#endif
 static RaceFsm s_race;
 static MecanumChassis_t *s_chassis;
 static uint32_t s_boot, s_frames, s_last_imu;
@@ -119,9 +127,448 @@ static uint8_t warmed_up(uint32_t now)
     return app_imu_bias_ready() && (uint32_t)(now - s_boot) >= RACE_WARMUP_MS;
 }
 
+#if RACE_FULL_MISSION
+/* One mission coordinator owns every route, camera pose and arm operation.
+ * All timeouts use unsigned tick differences; no blocking waits. */
+typedef enum {
+    M_QR, M_QR_IDLE, M_QR_ZERO, M_FIRST_RAW, M_NEXT, M_ROUTE,
+    M_PRE_TRAY_VIEW, M_PRE_TRAY_OBS, M_PRE_TRAY_ZERO,
+    M_FIELD_VIEW, M_ALIGN, M_LOCAL, M_FIELD_ZERO,
+    M_ARM, M_RAW_CLOSE, M_ARM_RESET,
+    M_POST_FIELD_VIEW, M_POST_FIELD_OBS, M_POST_FIELD_ZERO,
+    M_POST_TRAY_VIEW, M_POST_TRAY_OBS, M_POST_TRAY_ZERO
+} MissionStage;
+typedef enum { VIEW_IDLE, VIEW_LIFT, VIEW_ROTATE, VIEW_READY,
+               VIEW_HOME, VIEW_LOWER, VIEW_DONE, VIEW_FAULT } ViewStage;
+typedef enum { VIEW_QR, VIEW_FIELD, VIEW_TRAY } ViewKind;
+static MissionStage s_mission_stage;
+static ViewStage s_view;
+static ViewKind s_view_kind;
+static int32_t s_view_steps;
+static uint32_t s_view_since, s_obs_since, s_obs_tx, s_stage_since;
+static uint16_t s_obs_id;
+static VisionObsMode s_obs_mode;
+static uint8_t s_mission, s_qr_started, s_route_dirty, s_searches, s_corrections;
+static uint8_t s_is_pick, s_is_raw, s_obs_color, s_obs_ring, s_obs_slot;
+static RaceFieldStation s_station;
+static VisionObsMode s_before_field, s_after_field;
+
+static uint8_t matrix_valid(float a,float b,float c,float d)
+{
+    float det=a*d-b*c;
+    return isfinite(det) && fabsf(det)>0.000001f;
+}
+static uint8_t mission_config_valid(void)
+{
+    int64_t up=RACE_PICK_LIFT_UP_SIGN;
+    int64_t max_up=(int64_t)RACE_PICK_REVERSE_TO_175_STEPS*up;
+    return RACE_MISSION_CALIBRATED && RACE_PICK_TURNTABLE_ENABLE &&
+        !RACE_PICK_TURNTABLE_ONLY && RACE_BODY_LENGTH_M>0.0f &&
+        RACE_BODY_WIDTH_M>0.0f && RACE_STACK_EXTRA_STEPS>0U &&
+        (int64_t)RACE_STACK_EXTRA_STEPS<
+            llabs((long long)RACE_PICK_REVERSE_TO_GROUND_STEPS) &&
+        (int64_t)RACE_QR_VIEW_LIFT_STEPS*up>=0 &&
+        (int64_t)RACE_QR_VIEW_LIFT_STEPS*up<=max_up &&
+        (int64_t)RACE_FIELD_VIEW_LIFT_STEPS*up>=0 &&
+        (int64_t)RACE_FIELD_VIEW_LIFT_STEPS*up<=max_up &&
+        (int64_t)RACE_TRAY_VIEW_LIFT_STEPS*up>0 &&
+        (int64_t)RACE_TRAY_VIEW_LIFT_STEPS*up<=max_up &&
+        matrix_valid(RACE_RAW_J00,RACE_RAW_J01,RACE_RAW_J10,RACE_RAW_J11) &&
+        matrix_valid(RACE_RING_J00_PX_PER_M,RACE_RING_J01_PX_PER_M,
+                     RACE_RING_J10_PX_PER_M,RACE_RING_J11_PX_PER_M) &&
+        matrix_valid(RACE_MATERIAL_J00,RACE_MATERIAL_J01,
+                     RACE_MATERIAL_J10,RACE_MATERIAL_J11);
+}
+static void mission_stage(MissionStage stage,uint32_t now)
+{
+    s_mission_stage=stage; s_stage_since=now;
+}
+static void mission_fail(RaceError error)
+{
+    Race_Fail(&s_race,error);
+}
+static uint8_t start_view_lift(int32_t steps)
+{
+    if (!steps) return 1U;
+    return AppStepper_MoveStepsProfile(STEPPER_AXIS_1,steps,
+        RACE_PICK_LIFT_FREQUENCY_HZ,RACE_PICK_LIFT_ACCEL_RPMS)==HAL_OK;
+}
+static void view_begin(ViewKind kind,uint8_t slot,uint32_t now)
+{
+    static const float angles[3]={90.0f,0.0f,270.0f};
+    if ((s_view!=VIEW_IDLE && s_view!=VIEW_DONE) ||
+        slot>=3U || !PickFsm_IsReady(&s_pick)) { s_view=VIEW_FAULT; return; }
+    Mecanum_Stop(s_chassis);
+    s_view_kind=kind;
+    s_view_steps=kind==VIEW_QR?RACE_QR_VIEW_LIFT_STEPS:
+        kind==VIEW_TRAY?RACE_TRAY_VIEW_LIFT_STEPS:RACE_FIELD_VIEW_LIFT_STEPS;
+    s_obs_slot=slot;
+    s_view_since=now;
+    if (!start_view_lift(s_view_steps)) { s_view=VIEW_FAULT; return; }
+    /* Tray angle command is issued only after lifting to measured clearance. */
+    (void)angles;
+    s_view=VIEW_LIFT;
+}
+static void view_end(uint32_t now)
+{
+    if (s_view!=VIEW_READY) { s_view=VIEW_FAULT; return; }
+    s_view_since=now;
+    if (s_view_kind==VIEW_TRAY) {
+        PickMotion_SetHolder(&s_pick_config,PICK_HOLDER_HOME);
+        PickMotion_SetTrayHome(&s_pick_config);
+        s_view=VIEW_HOME;
+    } else {
+        if (!start_view_lift(-s_view_steps)) { s_view=VIEW_FAULT; return; }
+        s_view=VIEW_LOWER;
+    }
+}
+static void view_poll(uint32_t now)
+{
+    static const float angles[3]={90.0f,0.0f,270.0f};
+    if (s_view==VIEW_IDLE || s_view==VIEW_READY || s_view==VIEW_DONE || s_view==VIEW_FAULT)
+        return;
+    Servo_Poll(); AppStepper_Poll();
+    if ((uint32_t)(now-s_view_since)>=RACE_PICK_LIFT_TIMEOUT_MS) {
+        s_view=VIEW_FAULT; return;
+    }
+    switch (s_view) {
+    case VIEW_LIFT:
+        if (!AppStepper_IsBusy(STEPPER_AXIS_1)) {
+            if (s_view_kind==VIEW_TRAY) {
+                PickMotion_SetHolder(&s_pick_config,PICK_HOLDER_PLACE);
+                PickMotion_SetReverseTray(&s_pick_config,angles[s_obs_slot]);
+                s_view=VIEW_ROTATE; s_view_since=now;
+            } else s_view=VIEW_READY;
+        }
+        break;
+    case VIEW_ROTATE:
+        if (!Servo_IsBusy(SERVO_2) && !Servo_IsBusy(SERVO_3)) s_view=VIEW_READY;
+        else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
+        break;
+    case VIEW_HOME:
+        if (!Servo_IsBusy(SERVO_2) && !Servo_IsBusy(SERVO_3)) {
+            if (!start_view_lift(-s_view_steps)) s_view=VIEW_FAULT;
+            else { s_view=VIEW_LOWER; s_view_since=now; }
+        } else if ((uint32_t)(now-s_view_since)>=RACE_PICK_SERVO_TIMEOUT_MS) s_view=VIEW_FAULT;
+        break;
+    case VIEW_LOWER:
+        if (!AppStepper_IsBusy(STEPPER_AXIS_1)) s_view=VIEW_DONE;
+        break;
+    default: s_view=VIEW_FAULT; break;
+    }
+}
+static uint8_t obs_send(void)
+{
+    return Vision_RequestObservation(Vision_GetDefault(),(uint16_t)s_race.scan_session,
+        s_obs_id,s_obs_mode,s_obs_color,s_obs_ring,s_obs_slot)!=0;
+}
+static uint8_t obs_begin(VisionObsMode mode,const TaskAction *a,uint32_t now)
+{
+    if (!a || s_obs_id==UINT16_MAX) return 0U;
+    s_obs_id++; s_obs_mode=mode; s_obs_color=a->color;
+    s_obs_ring=a->position; s_obs_slot=a->item;
+    s_obs_since=s_obs_tx=now;
+    return obs_send();
+}
+static const VisionObservation *obs_poll(uint32_t now)
+{
+    VisionContext *v=Vision_GetDefault();
+    const VisionObservation *o=Vision_GetObservation(v,now);
+    if (v->result==VISION_RESULT_ERROR || (o && o->status==2U)) {
+        mission_fail(RACE_ERROR_VISION_CHECK); return NULL;
+    }
+    if ((uint32_t)(now-s_obs_since)>=RACE_OBS_WAIT_MS) {
+        mission_fail(RACE_ERROR_VISION_CHECK); return NULL;
+    }
+    if (!o && (uint32_t)(now-s_obs_tx)>=RACE_OBS_RETRY_MS) {
+        s_obs_tx=now;
+        if (!obs_send()) mission_fail(RACE_ERROR_LINK);
+    }
+    return o;
+}
+static uint8_t obs_end(void)
+{
+    if (!Vision_EndObservation(Vision_GetDefault())) {
+        mission_fail(RACE_ERROR_LINK); return 0U;
+    }
+    return 1U;
+}
+static void target_pixel(VisionObsMode mode,float *u,float *v)
+{
+    if (mode==OBS_RAW_SLOT) { *u=RACE_RAW_TARGET_U; *v=RACE_RAW_TARGET_V; }
+    else if (mode==OBS_EMPTY_RING) { *u=RACE_RING_TARGET_U; *v=RACE_RING_TARGET_V; }
+    else if (mode==OBS_STACK_TOP) { *u=RACE_STACK_TARGET_U; *v=RACE_STACK_TARGET_V; }
+    else { *u=RACE_MATERIAL_TARGET_U; *v=RACE_MATERIAL_TARGET_V; }
+}
+static uint8_t align_step(const VisionObservation *o,const RaceFeedback *f,uint32_t now)
+{
+    float a,b,c,d,u,v,ex,ey,det,dx,dy,len,co,si;
+    target_pixel(s_obs_mode,&u,&v);
+    ex=(float)o->u-u; ey=(float)o->v-v;
+    if (fabsf(ex)<=RACE_ALIGN_TOL_PX && fabsf(ey)<=RACE_ALIGN_TOL_PX) return 2U;
+    if (s_obs_mode==OBS_RAW_SLOT) {
+        a=RACE_RAW_J00;b=RACE_RAW_J01;c=RACE_RAW_J10;d=RACE_RAW_J11;
+    } else if (s_obs_mode==OBS_EMPTY_RING) {
+        a=RACE_RING_J00_PX_PER_M;b=RACE_RING_J01_PX_PER_M;
+        c=RACE_RING_J10_PX_PER_M;d=RACE_RING_J11_PX_PER_M;
+    } else {
+        a=RACE_MATERIAL_J00;b=RACE_MATERIAL_J01;
+        c=RACE_MATERIAL_J10;d=RACE_MATERIAL_J11;
+    }
+    if (!matrix_valid(a,b,c,d) || ++s_corrections>RACE_ALIGN_MAX_CORRECTIONS) return 0U;
+    det=a*d-b*c;
+    dx=-RACE_RING_GAIN*(d*ex-b*ey)/det;
+    dy=-RACE_RING_GAIN*(-c*ex+a*ey)/det;
+    len=hypotf(dx,dy);
+    if (!isfinite(len) || len<=0.0f) return 0U;
+    if (len>RACE_LOCAL_SEARCH_STEP_M) {
+        dx*=RACE_LOCAL_SEARCH_STEP_M/len;dy*=RACE_LOCAL_SEARCH_STEP_M/len;
+    }
+    co=cosf(f->yaw);si=sinf(f->yaw);
+    if (!obs_end() || !Race_StartFieldLocal(&s_race,co*dx-si*dy,si*dx+co*dy,f,now))
+        return 0U;
+    s_route_dirty=1U;return 1U;
+}
+static uint8_t start_leg(RaceFieldLeg leg,const RaceFeedback *f,uint32_t now)
+{
+    if (!Race_StartFieldLeg(&s_race,leg,f,now)) {
+        if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_CONFIG);
+        return 0U;
+    }
+    s_route_dirty=1U;return 1U;
+}
+static void begin_post_tray(const TaskAction *a,uint32_t now)
+{
+    view_begin(VIEW_TRAY,a->item,now);
+    mission_stage(M_POST_TRAY_VIEW,now);
+}
+static void poll_mission(const RaceFeedback *f,uint32_t now)
+{
+    const TaskAction *a=RaceTaskPlan_Current(&s_plan);
+    const VisionObservation *o;
+    uint8_t result; float u,v,offset;
+    VisionContext *vision=Vision_GetDefault();
+    if (!s_mission || s_race.state==RACE_FAULT || s_race.state==RACE_ABORTED) return;
+    view_poll(now);
+    if (s_view==VIEW_FAULT) { mission_fail(RACE_ERROR_ARM); return; }
+    if (!f->imu_valid || !RaceVision_Healthy()) { mission_fail(!f->imu_valid?RACE_ERROR_IMU:RACE_ERROR_LINK); return; }
+    if (s_race.state==RACE_TASK && !Race_FieldPoseSafe(&s_race,f)) {
+        mission_fail(RACE_ERROR_BOUNDARY);return;
+    }
+    if (s_pick.state==PICK_FAULT || s_pick.state==PICK_ABORTED) {
+        mission_fail(RACE_ERROR_ARM);return;
+    }
+    if (s_mission_stage==M_QR) {
+        if (s_race.state==RACE_DONE) {
+            if (!s_race.qr_valid || !s_plan.valid) { mission_fail(RACE_ERROR_CONFIG);return; }
+            Mecanum_Stop(s_chassis);
+            s_race.state=RACE_TASK;
+            mission_stage(M_QR_IDLE,now);
+        } else if (s_race.state==RACE_RUNNING &&
+                   s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN &&
+                   !s_qr_started) {
+            if (s_view==VIEW_IDLE || s_view==VIEW_DONE) view_begin(VIEW_QR,0U,now);
+            if (s_view==VIEW_READY) {
+                s_race.entered_ms=now;
+                if (!RaceVision_BeginScanSession(s_race.scan_session)) mission_fail(RACE_ERROR_LINK);
+                else s_qr_started=1U;
+            }
+        }
+        return;
+    }
+    if (s_mission_stage==M_QR_IDLE) {
+        if (vision->phase==VISION_IDLE && vision->result==VISION_RESULT_QR_DONE) {
+            RaceVision_EndScan();view_end(now);mission_stage(M_QR_ZERO,now);
+        } else if ((uint32_t)(now-s_stage_since)>=RACE_OBS_WAIT_MS)
+            mission_fail(RACE_ERROR_LINK);
+        return;
+    }
+    if (s_mission_stage==M_QR_ZERO) {
+        if (s_view==VIEW_DONE && start_leg(FIELD_QR_RAW,f,now)) mission_stage(M_FIRST_RAW,now);
+        return;
+    }
+    if (s_mission_stage==M_FIRST_RAW || s_mission_stage==M_ROUTE || s_mission_stage==M_LOCAL) {
+        if (s_race.state!=RACE_DONE) return;
+        Mecanum_Stop(s_chassis);s_race.state=RACE_TASK;
+        if (s_mission_stage==M_FIRST_RAW) { mission_stage(M_NEXT,now);return; }
+        if (!a) { mission_fail(RACE_ERROR_CONFIG);return; }
+        if (s_mission_stage==M_LOCAL) {
+            if (!obs_begin(s_before_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_ALIGN,now);
+        } else if (a->kind==TASK_ACTION_RETURN_START) {
+            if (!Race_FieldAtHome(&s_race,f) || s_race.picks!=12U || s_race.places!=12U ||
+                !RaceTaskPlan_Advance(&s_plan) || !RaceTaskPlan_Done(&s_plan)) {
+                mission_fail(RACE_ERROR_BOUNDARY);return;
+            }
+            if (!Vision_ReportProgress(vision,(uint16_t)s_race.scan_session,
+                                       s_race.picks,s_race.places,1U)) {
+                mission_fail(RACE_ERROR_LINK);return;
+            }
+            s_mission=0U;s_race.state=RACE_DONE;
+        } else {
+            if (!RaceTaskPlan_Advance(&s_plan)) mission_fail(RACE_ERROR_CONFIG);
+            else mission_stage(M_NEXT,now);
+        }
+        return;
+    }
+    if (!a) { mission_fail(RACE_ERROR_CONFIG);return; }
+    switch (s_mission_stage) {
+    case M_NEXT:
+        switch (a->kind) {
+        case TASK_ACTION_GO_ROUGH:
+            if (start_leg(FIELD_RAW_ROUGH,f,now)) mission_stage(M_ROUTE,now);
+            return;
+        case TASK_ACTION_GO_STORAGE:
+            if (start_leg(FIELD_ROUGH_STORE,f,now)) mission_stage(M_ROUTE,now);
+            return;
+        case TASK_ACTION_GO_MATERIAL:
+            if (start_leg(FIELD_STORE_RAW,f,now)) mission_stage(M_ROUTE,now);
+            return;
+        case TASK_ACTION_RETURN_START:
+            if (start_leg(FIELD_STORE_HOME,f,now)) mission_stage(M_ROUTE,now);
+            return;
+        case TASK_ACTION_PICK:
+            s_station=FIELD_STATION_RAW;s_before_field=OBS_RAW_SLOT;s_after_field=OBS_RAW_SLOT;break;
+        case TASK_ACTION_PLACE_ROUGH:
+            s_station=FIELD_STATION_ROUGH;s_before_field=OBS_EMPTY_RING;s_after_field=OBS_ROUGH_COLOR;break;
+        case TASK_ACTION_RETRIEVE_ROUGH:
+            s_station=FIELD_STATION_ROUGH;s_before_field=OBS_ROUGH_COLOR;s_after_field=OBS_EMPTY_RING;break;
+        case TASK_ACTION_PLACE_STORAGE:
+            s_station=FIELD_STATION_STORE;s_before_field=OBS_EMPTY_RING;s_after_field=OBS_STORE_COLOR;break;
+        case TASK_ACTION_STACK_STORAGE:
+            s_station=FIELD_STATION_STORE;s_before_field=OBS_STACK_BASE;s_after_field=OBS_STACK_TOP;break;
+        default: mission_fail(RACE_ERROR_CONFIG);return;
+        }
+        s_is_raw=a->kind==TASK_ACTION_PICK;
+        s_is_pick=s_is_raw || a->kind==TASK_ACTION_RETRIEVE_ROUGH;
+        s_searches=s_corrections=0U;
+        view_begin(VIEW_TRAY,a->item,now);mission_stage(M_PRE_TRAY_VIEW,now);
+        break;
+    case M_PRE_TRAY_VIEW:
+        if (s_view==VIEW_READY) {
+            if (!obs_begin(s_is_pick?OBS_TRAY_EMPTY:OBS_TRAY_COLOR,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_PRE_TRAY_OBS,now);
+        }
+        break;
+    case M_PRE_TRAY_OBS:
+        o=obs_poll(now);
+        if (o && o->status==1U && obs_end()) {
+            view_end(now);mission_stage(M_PRE_TRAY_ZERO,now);
+        }
+        break;
+    case M_PRE_TRAY_ZERO:
+        if (s_view==VIEW_DONE) { view_begin(VIEW_FIELD,a->item,now);mission_stage(M_FIELD_VIEW,now); }
+        break;
+    case M_FIELD_VIEW:
+        if (s_view==VIEW_READY) {
+            if (!obs_begin(s_before_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_ALIGN,now);
+        }
+        break;
+    case M_ALIGN:
+        o=obs_poll(now);
+        if (o && o->status==1U) {
+            result=align_step(o,f,now);
+            if (result==2U && obs_end()) { view_end(now);mission_stage(M_FIELD_ZERO,now); }
+            else if (result==1U) mission_stage(M_LOCAL,now);
+            else if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_VISION_CHECK);
+        } else if (o && o->status==0U && (uint32_t)(now-s_obs_since)>=RACE_SEARCH_DWELL_MS &&
+                   s_race.state==RACE_TASK) {
+            if (++s_searches>RACE_LOCAL_SEARCH_MAX_STEPS || !obs_end()) {
+                mission_fail(RACE_ERROR_VISION_CHECK);break;
+            }
+            offset=((s_searches+1U)/2U)*RACE_LOCAL_SEARCH_STEP_M;
+            if ((s_searches&1U)==0U) offset=-offset;
+            if (!Race_StartFieldSearch(&s_race,s_station,offset,f,now)) {
+                if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_BOUNDARY);
+            } else { s_route_dirty=1U;mission_stage(M_LOCAL,now); }
+        }
+        break;
+    case M_FIELD_ZERO:
+        if (s_view==VIEW_DONE) {
+            uint32_t extra=a->kind==TASK_ACTION_STACK_STORAGE?RACE_STACK_EXTRA_STEPS:0U;
+            if (!PickFsm_PrepareTransfer(&s_pick,&s_pick_config,a->item,extra,s_is_raw) ||
+                !(s_is_pick?PickFsm_Start(&s_pick,now):PickFsm_StartReverse(&s_pick,now)))
+                mission_fail(RACE_ERROR_ARM);
+            else mission_stage(M_ARM,now);
+        }
+        break;
+    case M_ARM:
+        if (s_is_raw && s_pick.state==PICK_FORWARD_CLOSE && !s_pick.grasp_confirmed) {
+            if (!obs_begin(OBS_RAW_CLOSE,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_RAW_CLOSE,now);
+        } else if (PickFsm_IsDone(&s_pick)) {
+            PickFsm_Reset(&s_pick,now);mission_stage(M_ARM_RESET,now);
+        }
+        break;
+    case M_RAW_CLOSE:
+        o=obs_poll(now);
+        if (o && o->status==1U && obs_end()) {
+            if (!PickFsm_ConfirmGrasp(&s_pick)) mission_fail(RACE_ERROR_ARM);
+            else mission_stage(M_ARM,now);
+        }
+        break;
+    case M_ARM_RESET:
+        if (PickFsm_IsReady(&s_pick)) {
+            if (s_is_raw) begin_post_tray(a,now);
+            else { view_begin(VIEW_FIELD,a->item,now);mission_stage(M_POST_FIELD_VIEW,now); }
+        } else if ((uint32_t)(now-s_stage_since)>=RACE_PICK_SERVO_TIMEOUT_MS)
+            mission_fail(RACE_ERROR_ARM);
+        break;
+    case M_POST_FIELD_VIEW:
+        if (s_view==VIEW_READY) {
+            if (!obs_begin(s_after_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_POST_FIELD_OBS,now);
+        }
+        break;
+    case M_POST_FIELD_OBS:
+        o=obs_poll(now);
+        if (o && o->status==1U) {
+            target_pixel(s_after_field,&u,&v);
+            /* Never move or push already released material to improve its score. */
+            if (fabsf((float)o->u-u)<=RACE_VERIFY_TOL_PX &&
+                fabsf((float)o->v-v)<=RACE_VERIFY_TOL_PX && obs_end()) {
+                view_end(now);mission_stage(M_POST_FIELD_ZERO,now);
+            }
+        }
+        break;
+    case M_POST_FIELD_ZERO:
+        if (s_view==VIEW_DONE) begin_post_tray(a,now);
+        break;
+    case M_POST_TRAY_VIEW:
+        if (s_view==VIEW_READY) {
+            if (!obs_begin(s_is_pick?OBS_TRAY_COLOR:OBS_TRAY_EMPTY,a,now)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_POST_TRAY_OBS,now);
+        }
+        break;
+    case M_POST_TRAY_OBS:
+        o=obs_poll(now);
+        if (o && o->status==1U && obs_end()) {
+            view_end(now);mission_stage(M_POST_TRAY_ZERO,now);
+        }
+        break;
+    case M_POST_TRAY_ZERO:
+        if (s_view==VIEW_DONE) {
+            if (s_is_pick) s_race.picks++; else s_race.places++;
+            if (!RaceTaskPlan_Advance(&s_plan)) mission_fail(RACE_ERROR_CONFIG);
+            else if (!Vision_ReportProgress(vision,(uint16_t)s_race.scan_session,
+                                             s_race.picks,s_race.places,0U)) mission_fail(RACE_ERROR_LINK);
+            else mission_stage(M_NEXT,now);
+        }
+        break;
+    default: mission_fail(RACE_ERROR_CONFIG);break;
+    }
+}
+#endif /* RACE_FULL_MISSION */
+
 void AppRace_Init(MecanumChassis_t *chassis)
 {
     s_chassis = chassis;
+    memset(&s_plan,0,sizeof(s_plan));
+#if RACE_FULL_MISSION
+    s_mission=0U;s_qr_started=0U;s_route_dirty=0U;s_obs_id=0U;s_view=VIEW_IDLE;
+    s_mission_stage=M_QR;
+#endif
     s_direct_cycle_done = 0U;
     s_ring_control = 0U;
     Race_Init(&s_race);
@@ -184,6 +631,10 @@ void AppRace_Poll(void)
     char code[RACE_TASK_CODE_SIZE];
     uint8_t input_event;
     uint8_t can_start;
+#if RACE_FULL_MISSION
+    uint8_t was_scan=(s_race.state==RACE_RUNNING &&
+        s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN);
+#endif
     if (frames != s_frames) {
         s_frames = frames;
         s_last_imu = now;
@@ -204,7 +655,11 @@ void AppRace_Poll(void)
                        !RaceTaskPlan_Start(&s_plan)) {
                 Race_Fail(&s_race, RACE_ERROR_CONFIG);
             }
-        } else if (s_race.state == RACE_RUNNING && s_race.qr_valid &&
+        } else if ((s_race.state == RACE_RUNNING
+#if RACE_FULL_MISSION
+                    || (s_mission && s_mission_stage==M_QR_IDLE)
+#endif
+                   ) && s_race.qr_valid &&
                    strcmp(s_race.task_code, code) == 0) {
             /* OpenMV retries QR until ACK, which itself may be lost.
              * Re-ACK identical data without advancing the race plan twice. */
@@ -218,7 +673,11 @@ void AppRace_Poll(void)
         Race_Fail(&s_race, RaceVision_Healthy() ?
                   RACE_ERROR_SCAN_TIMEOUT : RACE_ERROR_LINK);
     }
-    if (s_ring_control || Vision_RingActive(Vision_GetDefault())) {
+    if (
+#if RACE_FULL_MISSION
+        !s_mission &&
+#endif
+        (s_ring_control || Vision_RingActive(Vision_GetDefault()))) {
         if (s_stalled && Vision_RingActive(Vision_GetDefault()))
             (void)Vision_Cancel(Vision_GetDefault());
         AppRingAlign_Poll(&s_ring, now);
@@ -241,11 +700,14 @@ void AppRace_Poll(void)
     can_start = PickFsm_IsReady(&s_pick);
  #else
     can_start = (s_race.state == RACE_READY) && warmed_up(now) && current.imu_valid;
+#if RACE_FULL_MISSION
+    can_start=can_start && Vision_GetDefault()->peer_ready && PickFsm_IsReady(&s_pick);
+#endif
  #endif
     input_event = RaceInput_Poll(&s_input, now,
-                                 s_race.state == RACE_RUNNING, can_start);
+                                 s_race.state == RACE_RUNNING || s_race.state == RACE_TASK, can_start);
     if ((input_event & RACE_INPUT_PRESS) != 0U &&
-        s_race.state == RACE_RUNNING) {
+        (s_race.state == RACE_RUNNING || s_race.state == RACE_TASK)) {
         Race_Abort(&s_race);
     }
  #if (RACE_PICK_DIRECT_KEY_TEST != 0U)
@@ -256,13 +718,42 @@ void AppRace_Poll(void)
         s_race.state == RACE_READY && can_start) {
         uint8_t zone = (input_event & RACE_INPUT_LONG_RELEASE) ? 2U : 1U;
         if (Race_SelectZone(&s_race, zone)) {
-            if (RACE_MISSION_CALIBRATED == 0U)
-                Race_Fail(&s_race, RACE_ERROR_CONFIG);
-            else
-                (void)Race_StartQrRoute(&s_race, &current, now);
+#if RACE_FULL_MISSION
+            if (!mission_config_valid()) Race_Fail(&s_race,RACE_ERROR_CONFIG);
+            else if (Race_StartFieldQr(&s_race,&current,now)) {
+                s_mission=1U;s_route_dirty=1U;s_qr_started=0U;
+                mission_stage(M_QR,now);
+            }
+#else
+            if (RACE_MISSION_CALIBRATED == 0U) Race_Fail(&s_race,RACE_ERROR_CONFIG);
+            else (void)Race_StartQrRoute(&s_race,&current,now);
+#endif
         }
     }
  #endif
+#if RACE_FULL_MISSION
+    if (!(s_mission && s_mission_stage==M_QR && s_race.state==RACE_RUNNING &&
+          s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN && !s_qr_started))
+        Race_Tick(&s_race,&current,now);
+    if (s_mission && was_scan && s_race.state==RACE_RUNNING &&
+        s_race.action_index!=previous_index) {
+        /* Failed QR view: close old session before moving to next search point. */
+        RaceVision_EndScan();
+        (void)Vision_Cancel(Vision_GetDefault());
+        s_qr_started=0U;
+    }
+    if (s_mission && s_race.state!=RACE_FAULT && s_race.state!=RACE_ABORTED) {
+        if (PickFsm_IsActive(&s_pick) || s_pick.state==PICK_RESETTING) PickFsm_Poll(&s_pick,now);
+        poll_mission(&current,now);
+    }
+    if (s_mission && (s_race.state==RACE_FAULT || s_race.state==RACE_ABORTED)) {
+        s_mission=0U;s_route_dirty=0U;s_view=VIEW_FAULT;
+        RaceVision_EndScan();
+        (void)Vision_EndObservation(Vision_GetDefault());
+        (void)Vision_Cancel(Vision_GetDefault());
+        PickFsm_Abort(&s_pick);stop_outputs();s_control=0U;
+    }
+#else
     Race_Tick(&s_race, &current, now);
     if (previous_state == RACE_RUNNING && s_race.state == RACE_DONE &&
         RaceTaskPlan_Current(&s_plan) != 0 &&
@@ -284,29 +775,48 @@ void AppRace_Poll(void)
         (void)RaceTaskPlan_Advance(&s_plan);
         PickFsm_Reset(&s_pick, now);
     }
+#endif /* RACE_FULL_MISSION */
     if (s_race.state == RACE_RUNNING &&
-        (previous_state != RACE_RUNNING || previous_index != s_race.action_index)) {
+        (previous_state != RACE_RUNNING || previous_index != s_race.action_index
+#if RACE_FULL_MISSION
+         || s_route_dirty
+#endif
+        )) {
         const RaceAction *action = &s_race.actions[s_race.action_index];
         saved_irq = __get_PRIMASK();
         __disable_irq();
         if (!s_stalled && (action->kind == RACE_ACTION_MOVE || action->kind == RACE_ACTION_TURN)) {
             s_chassis->body_frame = 0U;
+#if RACE_FULL_MISSION
+            Mecanum_SetSpeedLimit(s_chassis,
+                s_race.action_index>=s_race.slow_from?RACE_SEARCH_SPEED_MPS:RACE_MOVE_SPEED_MPS,
+                RACE_TURN_SPEED_RADPS);
+#endif
             Mecanum_SetPositionMode(s_chassis, s_race.target_x, s_race.target_y, s_race.target_yaw);
         }
         __set_PRIMASK(saved_irq);
+#if RACE_FULL_MISSION
+        s_route_dirty=0U;
+        if (action->kind==RACE_ACTION_SCAN) Mecanum_Stop(s_chassis);
+#else
         if (action->kind == RACE_ACTION_SCAN &&
             !RaceVision_BeginScanSession(s_race.scan_session)) {
             Race_Fail(&s_race, RACE_ERROR_LINK);
         }
+#endif
     }
     saved_irq = __get_PRIMASK();
     __disable_irq();
     if (s_stalled) Race_Fail(&s_race, RACE_ERROR_LOOP_STALL);
     s_active = (s_race.state == RACE_RUNNING) || PickFsm_IsActive(&s_pick) ||
-               s_ring_control;
+               s_ring_control
+#if RACE_FULL_MISSION
+               || s_mission
+#endif
+               ;
     s_last_poll = now;
     if (s_race.state != RACE_READY && s_race.state != RACE_RUNNING &&
-        !PickFsm_IsActive(&s_pick)) {
+        s_race.state != RACE_TASK && !PickFsm_IsActive(&s_pick)) {
         if (s_control) stop_outputs();
         s_control = 0U;
     }
@@ -345,11 +855,11 @@ uint8_t AppRace_LogFinished(void)
     /* Boot reset is not a completed test. Wait for the post-test reset. */
     return s_direct_cycle_done && PickFsm_IsReady(&s_pick);
 #else
-    /* The current executor parks after the material route and optional pick.
-     * This is NOT proof that the entire planned competition is complete.
-     * When remaining actions are connected, use RaceTaskPlan_Done(&s_plan)
-     * here instead of the material-route end state. */
+#if RACE_FULL_MISSION
+    return s_race.state == RACE_DONE && !s_mission && RaceTaskPlan_Done(&s_plan);
+#else
     return s_race.state == RACE_DONE;
+#endif
 #endif
 }
 #endif

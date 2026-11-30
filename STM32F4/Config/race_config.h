@@ -97,6 +97,38 @@
 #define RACE_LOCAL_SEARCH_STEP_M     0.050f
 #define RACE_LOCAL_SEARCH_MAX_STEPS  8U
 
+/* TODO_CALIBRATION: open-loop lift zero is manually established.
+ * These offsets are signed steps from zero at repeatable camera poses.
+ * Tray clearance must be measured before enabling mission motion. */
+#define RACE_QR_VIEW_LIFT_STEPS      0
+#define RACE_FIELD_VIEW_LIFT_STEPS   0
+#define RACE_TRAY_VIEW_LIFT_STEPS    0
+#define RACE_STACK_EXTRA_STEPS       0U
+#define RACE_OBS_WAIT_MS             12000U
+#define RACE_OBS_RETRY_MS            500U
+#define RACE_SEARCH_DWELL_MS         3500U
+#define RACE_ALIGN_MAX_CORRECTIONS   12U
+#define RACE_RAW_TARGET_U            160.0f
+#define RACE_RAW_TARGET_V            190.0f
+#define RACE_RING_TARGET_U           160.0f
+#define RACE_RING_TARGET_V           120.0f
+#define RACE_MATERIAL_TARGET_U       160.0f
+#define RACE_MATERIAL_TARGET_V       120.0f
+#define RACE_STACK_TARGET_U          160.0f
+#define RACE_STACK_TARGET_V          120.0f
+#define RACE_ALIGN_TOL_PX            8.0f
+#define RACE_VERIFY_TOL_PX           12.0f
+/* Image pixel change per body-frame metre, at the field view pose.
+ * Raw slot and material-top planes differ from the ground ring plane. */
+#define RACE_RAW_J00                 0.0f
+#define RACE_RAW_J01                 0.0f
+#define RACE_RAW_J10                 0.0f
+#define RACE_RAW_J11                 0.0f
+#define RACE_MATERIAL_J00            0.0f
+#define RACE_MATERIAL_J01            0.0f
+#define RACE_MATERIAL_J10            0.0f
+#define RACE_MATERIAL_J11            0.0f
+
 /* Ring alignment calibration. Keep the matrix invalid until it is measured
  * on the actual camera and chassis; invalid calibration never moves the car. */
 #define RACE_RING_J00_PX_PER_M      0.0f

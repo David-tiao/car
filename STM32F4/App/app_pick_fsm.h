@@ -85,6 +85,7 @@ typedef struct
     uint8_t turntable_home_started;
     uint8_t reverse_turntable_started;
     uint8_t forward_cycle_index;
+    uint8_t require_grasp_confirm, grasp_confirmed;
     float reverse_turntable_angle_deg;
     PickConfig config;
 } PickFsm;
@@ -93,6 +94,10 @@ void PickFsm_Init(PickFsm *fsm, const PickConfig *config);
 uint8_t PickFsm_Start(PickFsm *fsm, uint32_t now);
 uint8_t PickFsm_StartReverse(PickFsm *fsm, uint32_t now);
 uint8_t PickFsm_SetReverseTurntableAngle(PickFsm *fsm, float angle_deg);
+/* Competition transfer configuration while idle; no actuator motion here. */
+uint8_t PickFsm_PrepareTransfer(PickFsm *fsm,const PickConfig *base,
+                               uint8_t slot,uint32_t stack_extra_steps,uint8_t raw_gate);
+uint8_t PickFsm_ConfirmGrasp(PickFsm *fsm);
 void PickFsm_Reset(PickFsm *fsm, uint32_t now);
 void PickFsm_Poll(PickFsm *fsm, uint32_t now);
 void PickFsm_Abort(PickFsm *fsm);

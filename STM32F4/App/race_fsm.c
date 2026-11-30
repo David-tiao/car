@@ -314,7 +314,7 @@ uint8_t Race_StartFieldQr(RaceFsm *race,const RaceFeedback *f,uint32_t now)
         !field_move(&r,race,FIELD_START_QR,&p,h,y) ||
         !field_move(&r,race,FIELD_START_QR,&p,q.x,q.y) ||
         !field_turn(&r,race,FIELD_START_QR,&p,q.yaw)) goto invalid;
-    slow=r.n;
+    slow=r.n>0U ? (uint8_t)(r.n-1U) : 0U;
     if (!field_scan(&r) ||
         !field_move(&r,race,FIELD_START_QR,&p,q.x,q.y+RACE_QR_SEARCH_OFFSET_M) ||
         !field_scan(&r) ||
@@ -333,7 +333,7 @@ static uint8_t field_begin(RaceFsm *race,FieldRoute *r,RaceFieldLeg leg,uint32_t
     if (!r->n || r->n > RACE_MAX_ACTIONS) return 0U;
     memcpy(race->actions,r->a,r->n*sizeof(RaceAction));
     race->action_count=r->n; race->action_index=0U; race->field_leg=(uint8_t)leg;
-    race->slow_from=leg==FIELD_LOCAL?0U:255U;
+    race->slow_from=leg==FIELD_LOCAL?0U:(uint8_t)(r->n-1U);
     race->state=RACE_RUNNING;
     enter_action(race,now);
     return 1U;
@@ -343,7 +343,7 @@ uint8_t Race_StartFieldLeg(RaceFsm *race,RaceFieldLeg leg,const RaceFeedback *f,
 {
     FieldRoute r={0}; FieldPose p, home;
     float l=RACE_FIELD_LANE_M,h=RACE_FIELD_SIZE_M-l;
-    float b=RACE_FIELD_SIZE_M-RACE_FIELD_BYPASS_M, bottom=RACE_FIELD_BYPASS_M;
+    float b=RACE_FIELD_SIZE_M-RACE_FIELD_BYPASS_M;
     RaceFieldStation origin, goal;
     if (race == NULL || !race->field_mode ||
         (race->state!=RACE_TASK && race->state!=RACE_DONE) ||
@@ -387,7 +387,6 @@ uint8_t Race_StartFieldLeg(RaceFsm *race,RaceFieldLeg leg,const RaceFeedback *f,
         return field_begin(race,&r,leg,now);
     default: goto invalid;
     }
-    (void)bottom;
     if (!field_dock(&r,race,leg,&p,goal)) goto invalid;
     return field_begin(race,&r,leg,now);
 invalid:
@@ -407,6 +406,15 @@ uint8_t Race_StartFieldLocal(RaceFsm *race,float dx,float dy,
     angle=start_heading(race)-race->origin_yaw;
     x=p.x+cosf(angle)*dx-sinf(angle)*dy;
     y=p.y+sinf(angle)*dx+cosf(angle)*dy;
+    {
+        unsigned i; uint8_t bounded=0U;
+        for (i=FIELD_STATION_QR;i<=FIELD_STATION_STORE;i++) {
+            FieldPose d=dock((RaceFieldStation)i);
+            if (hypotf(p.x-d.x,p.y-d.y)<=RACE_LOCAL_SEARCH_LIMIT_M+RACE_POSITION_TOL_M &&
+                hypotf(x-d.x,y-d.y)<=RACE_LOCAL_SEARCH_LIMIT_M) bounded=1U;
+        }
+        if (!bounded) return 0U;
+    }
     if (!field_move(&r,race,FIELD_LOCAL,&p,x,y)) {
         Race_Fail(race,RACE_ERROR_BOUNDARY); return 0U;
     }

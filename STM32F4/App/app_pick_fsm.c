@@ -144,6 +144,8 @@ void PickFsm_Init(PickFsm *fsm, const PickConfig *config)
     fsm->turntable_home_started = 0U;
     fsm->reverse_turntable_started = 0U;
     fsm->forward_cycle_index = 0U;
+    fsm->require_grasp_confirm = 0U;
+    fsm->grasp_confirmed = 0U;
     fsm->reverse_turntable_angle_deg = 0.0f;
     if (config != 0) fsm->config = *config;
 }
@@ -230,6 +232,40 @@ uint8_t PickFsm_SetReverseTurntableAngle(PickFsm *fsm, float angle_deg)
     return 0U;
 }
 
+uint8_t PickFsm_PrepareTransfer(PickFsm *fsm,const PickConfig *base,
+                               uint8_t slot,uint32_t stack_extra_steps,uint8_t raw_gate)
+{
+    static const float tray_angles[3]={90.0f,0.0f,270.0f};
+    int64_t ground, reset, sign;
+    if (!fsm || !base || !PickFsm_IsReady(fsm) || slot>=3U ||
+        !valid_config(base) || raw_gate>1U) return 0U;
+    ground=base->reverse_to_ground_steps;
+    reset=base->reverse_reset_steps;
+    sign=ground>0?1:-1;
+    if (stack_extra_steps>0U) {
+        if ((int64_t)stack_extra_steps>=ground*sign ||
+            reset*sign<=0 || reset*sign+(int64_t)stack_extra_steps>INT32_MAX) return 0U;
+        ground-=sign*(int64_t)stack_extra_steps;
+        reset+=sign*(int64_t)stack_extra_steps;
+    }
+    fsm->config=*base;
+    fsm->config.reverse_to_ground_steps=(int32_t)ground;
+    fsm->config.reverse_reset_steps=(int32_t)reset;
+    fsm->forward_cycle_index=slot;
+    fsm->reverse_turntable_angle_deg=tray_angles[slot];
+    fsm->require_grasp_confirm=raw_gate;
+    fsm->grasp_confirmed=0U;
+    return 1U;
+}
+
+uint8_t PickFsm_ConfirmGrasp(PickFsm *fsm)
+{
+    if (!fsm || fsm->state!=PICK_FORWARD_CLOSE || !fsm->require_grasp_confirm ||
+        fsm->rotate_started) return 0U;
+    fsm->grasp_confirmed=1U;
+    return 1U;
+}
+
 void PickFsm_Poll(PickFsm *fsm, uint32_t now)
 {
     uint32_t rotation_ms;
@@ -295,6 +331,8 @@ void PickFsm_Poll(PickFsm *fsm, uint32_t now)
         break;
 
     case PICK_FORWARD_CLOSE:
+        /* Raw turntable timing is not predicted: wait for a fresh close-pose observation. */
+        if (fsm->require_grasp_confirm && !fsm->grasp_confirmed) break;
         if (!fsm->rotate_started) {
             PickMotion_SetGripper(&fsm->config, PICK_GRIPPER_CLOSED);
             fsm->rotate_started = 1U;

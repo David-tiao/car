@@ -77,7 +77,7 @@ void RaceUi_Init(void)
 void RaceUi_Poll(const RaceFsm *race, uint32_t now, uint8_t warmed_up)
 {
     static const char *const states[] = {
-        "READY", "RUNNING", "MATERIAL READY", "FAULT", "STOPPED"
+        "READY", "RUNNING", "FINISHED", "FAULT", "STOPPED", "TASK"
     };
     static const char *const actions[] = {"MOVE", "TURN", "SETTLE", "SCAN"};
     char line[32];
@@ -105,13 +105,21 @@ void RaceUi_Poll(const RaceFsm *race, uint32_t now, uint8_t warmed_up)
                            actions[race->actions[race->action_index].kind]);
             text_line(12U, line);
             text_line(24U, "PRESS:STOP");
+        } else if (race->state == RACE_TASK) {
+            text_line(12U, "VISION / ARM");
+            text_line(24U, "PRESS:STOP");
+        } else if (race->state == RACE_DONE) {
+            text_line(12U, race->field_mode ? "PARKED" : "MATERIAL READY");
         } else {
             (void)snprintf(line, sizeof(line), "ERROR:%u RESET TO ARM",
                            (unsigned)race->error);
             text_line(12U, line);
         }
         text_line(36U, race->task_code);
-        text_line(48U, RaceVision_Healthy() ? "USART3:RX READY" : "USART3:FAULT");
+        if (race->qr_valid) {
+            (void)snprintf(line,sizeof(line),"PICK:%u PUT:%u",race->picks,race->places);
+            text_line(48U,line);
+        } else text_line(48U, RaceVision_Healthy() ? "USART3:RX READY" : "USART3:FAULT");
     }
     if ((uint32_t)(now - s_page_time) < 2U) return;
     s_page_time = now;
