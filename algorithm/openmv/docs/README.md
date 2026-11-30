@@ -1,5 +1,7 @@
 # Car-linux OpenMV / STM32F4 (V4)
 
+Car-linux 联调资料：[V4三类协议](CAR_LINUX_V4_PROTOCOL.md) / [标定表](../../../STM32F4/docs/CAR_LINUX_CALIBRATION.md) / [联合调试](../../../STM32F4/docs/CAR_LINUX_JOINT_TEST.md)。
+
 Paired competition firmware in dev/stm32-linux. Copy the four files in
 [openmv_all](../openmv_all/) to the OpenMV boot drive only during joint
 commissioning. UART3, 115200, 8N1, existing framed V4 XOR protocol.

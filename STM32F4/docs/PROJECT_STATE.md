@@ -1,5 +1,7 @@
 # GongChuangSai 项目状态
 
+Car-linux 联调资料：[标定表](CAR_LINUX_CALIBRATION.md) / [联合调试](CAR_LINUX_JOINT_TEST.md) / [V4三类协议](../../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md)。
+
 ## Car-linux 当前状态（2026-11-30）
 
 - 基线 bf8769f，独立分支 dev/stm32-linux，origin David-tiao/car；以下 Windows/upstream 内容为历史记录。
