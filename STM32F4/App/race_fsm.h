@@ -11,7 +11,8 @@ typedef enum {
     RACE_RUNNING,
     RACE_DONE,
     RACE_FAULT,
-    RACE_ABORTED
+    RACE_ABORTED,
+    RACE_TASK
 } RaceState;
 
 typedef enum {
@@ -28,8 +29,20 @@ typedef enum {
     RACE_ERROR_SCAN_TIMEOUT,
     RACE_ERROR_IMU,
     RACE_ERROR_LINK,
-    RACE_ERROR_LOOP_STALL
+    RACE_ERROR_LOOP_STALL,
+    RACE_ERROR_BOUNDARY,
+    RACE_ERROR_VISION_CHECK,
+    RACE_ERROR_ARM
 } RaceError;
+
+typedef enum {
+    FIELD_START_QR = 0, FIELD_QR_RAW, FIELD_RAW_ROUGH,
+    FIELD_ROUGH_STORE, FIELD_STORE_RAW, FIELD_STORE_HOME, FIELD_LOCAL
+} RaceFieldLeg;
+typedef enum {
+    FIELD_STATION_QR = 0, FIELD_STATION_RAW,
+    FIELD_STATION_ROUGH, FIELD_STATION_STORE
+} RaceFieldStation;
 
 typedef struct {
     float x, y, yaw;
@@ -52,6 +65,7 @@ typedef struct {
     uint8_t action_count;
     uint8_t holding;
     uint8_t qr_valid;
+    uint8_t field_mode, field_leg, slow_from;
     uint32_t entered_ms;
     uint32_t hold_since_ms;
     uint32_t scan_session;
@@ -68,6 +82,16 @@ uint8_t Race_SelectZone(RaceFsm *race, uint8_t zone);
 uint8_t Race_RunActions(RaceFsm *race, const RaceAction *actions, uint8_t count,
                        const RaceFeedback *feedback, uint32_t now);
 uint8_t Race_StartQrRoute(RaceFsm *race, const RaceFeedback *feedback, uint32_t now);
+/* Field route APIs preserve the initial odometry frame and QR task. */
+uint8_t Race_StartFieldQr(RaceFsm *race, const RaceFeedback *feedback, uint32_t now);
+uint8_t Race_StartFieldLeg(RaceFsm *race, RaceFieldLeg leg,
+                          const RaceFeedback *feedback, uint32_t now);
+uint8_t Race_StartFieldLocal(RaceFsm *race, float world_dx, float world_dy,
+                            const RaceFeedback *feedback, uint32_t now);
+uint8_t Race_StartFieldSearch(RaceFsm *race, RaceFieldStation station,
+                             float offset_m, const RaceFeedback *feedback, uint32_t now);
+uint8_t Race_FieldPoseSafe(const RaceFsm *race, const RaceFeedback *feedback);
+uint8_t Race_FieldAtHome(const RaceFsm *race, const RaceFeedback *feedback);
 void Race_Tick(RaceFsm *race, const RaceFeedback *feedback, uint32_t now);
 void Race_Abort(RaceFsm *race);
 void Race_Fail(RaceFsm *race, RaceError error);

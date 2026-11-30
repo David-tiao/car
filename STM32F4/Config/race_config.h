@@ -77,6 +77,26 @@
 #define RACE_IMU_STALE_MS           250U
 #define RACE_WARMUP_MS              18000U
 
+/* Field coordinates: lower-left origin, +X right, +Y up, CCW radians.
+ * TODO_CALIBRATION: measured complete non-arm footprint and start heading.
+ * Candidate lane/dock values are NOT validated for the real chassis. */
+#define RACE_BODY_LENGTH_M          0.0f
+#define RACE_BODY_WIDTH_M           0.0f
+#define RACE_FIELD_MARGIN_M         0.020f
+#define RACE_FIELD_LANE_M           0.350f
+#define RACE_FIELD_BYPASS_M         0.425f
+#define RACE_FIELD_CRUISE_YAW_RAD    0.0f
+#define RACE_FIELD_QR_YAW_RAD        0.0f
+#define RACE_FIELD_RAW_YAW_RAD       1.5707963f
+#define RACE_FIELD_ROUGH_YAW_RAD    -1.5707963f
+#define RACE_FIELD_STORE_YAW_RAD     3.1415927f
+#define RACE_QR_SEARCH_OFFSET_M      0.100f
+#define RACE_QR_SEARCH_DWELL_MS      2500U
+#define RACE_SEARCH_SPEED_MPS        0.060f
+#define RACE_LOCAL_SEARCH_LIMIT_M    0.200f
+#define RACE_LOCAL_SEARCH_STEP_M     0.050f
+#define RACE_LOCAL_SEARCH_MAX_STEPS  8U
+
 /* Ring alignment calibration. Keep the matrix invalid until it is measured
  * on the actual camera and chassis; invalid calibration never moves the car. */
 #define RACE_RING_J00_PX_PER_M      0.0f
