@@ -1,5 +1,7 @@
 # GongChuangSai 项目状态
 
+2026-12-01：独立 [OpenMV 俯仰舵机台架测试](../../algorithm/openmv/tests/servo_test.py)，P7/Servo(1)，LCD须断电取下；主机语法及模拟序列 PASS，实际舵机及LCD共存 NOT_RUN。未接入比赛状态机。
+
 **现行部署入口（2026-12-01）：** [openmv_all](../../algorithm/openmv/openmv_all/) 四文件，与 STM32 同 SHA；旧 redownload 三文件不参与比赛。现场只填[最小标定表](CAR_LINUX_CALIBRATION.md)，其他数据沿用或由软件组推导。
 
 Car-linux 联调资料：[标定表](CAR_LINUX_CALIBRATION.md) / [联合调试](CAR_LINUX_JOINT_TEST.md) / [V4三类协议](../../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md) / [规则复核](CAR_LINUX_RULE_REVIEW.md)。
