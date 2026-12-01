@@ -2,6 +2,12 @@
 
 Car-linux 联调资料：[标定表](CAR_LINUX_CALIBRATION.md) / [联合调试](CAR_LINUX_JOINT_TEST.md) / [V4三类协议](../../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md) / [规则复核](CAR_LINUX_RULE_REVIEW.md)。
 
+## Car-linux 标定资料复核（2026-12-01）
+
+- 标定清单已按规则、已有代码、软件推导与必需现场证据分离。用户无需重复测量标准场地或抄旧参数，仅提交必要CAD/实车尺寸、观察姿态、原图和已知位移图组；实际联调仍 NOT_RUN。
+- 规则图相邻环距150mm，仿真暂存环距140mm；旧外围绕角250mm扣除40mm裕量后小于220mm轮距。两项均由软件侧后续统一名义几何并依据实测包络重算，未修改地图/运行时参数。未解读仓库二进制命题与通知附件。
+- 详细见[最小实车标定清单](CAR_LINUX_CALIBRATION.md)。正式安全门不变。
+
 ## Car-linux 当前状态（2026-11-30）
 
 - 本次整改以报告基线 `454952b71c47c37515d042be7c0929f1e3a35ff3` 为起点，代码在 `David-tiao/car` 的 `dev/stm32-linux`。下文 Windows/upstream 内容为历史记录。
