@@ -3,6 +3,8 @@ import math
 import time
 import config as C
 
+BUILD_ID = 'CL-H7P-OMV5-R2'
+
 
 def val(obj, name, default=0):
     v = getattr(obj, name, None)
@@ -1034,8 +1036,19 @@ class Camera:
     def snapshot(self):
         return self.sensor.snapshot()
 
+    def check(self):
+        # Check the real CSI frame and v5 tuple pixel API before READY.
+        img = self.snapshot()
+        if (img.width(), img.height()) != (320, 240):
+            raise RuntimeError('Camera must be QVGA')
+        gray = img.to_grayscale(copy=True)
+        pixel = gray.get_pixel((160, 120))
+        if not isinstance(pixel, int) or not 0 <= pixel <= 255:
+            raise RuntimeError('Expected grayscale pixel (0..255)')
+
 
 class Panel:
+    """OpenMV 5.0 SPI LCD; every image coordinate is a tuple."""
     def __init__(self):
         self.lcd = None
         self.signature = None
@@ -1046,28 +1059,44 @@ class Panel:
             self.lcd.backlight(C.LCD_BACKLIGHT)
             self.canvas = image.Image(C.LCD_WIDTH, C.LCD_HEIGHT, image.RGB565)
 
+    def _text(self, x, y, value, color, scale=1):
+        # Keep long status names inside the display, including MATERIAL.
+        value = str(value)
+        scale = min(scale, (C.LCD_WIDTH - x) // max(1, 8 * len(value)))
+        if scale < 1:
+            scale = 1
+            value = value[:max(0, (C.LCD_WIDTH - x) // 8)]
+        self.canvas.draw_string((x, y), value, color=color, scale=scale)
+
+    def check(self):
+        if self.lcd is not None:
+            # Exercise the actual display write path before the UART announces READY.
+            self.update(Mission(), 'BOOT')
+
     def update(self, job, state):
-        sig = (job.groups, job.step, job.picks, job.places, state)
-        if not self.lcd or self.signature == sig:
+        groups = tuple(job.groups) if job.groups else ()
+        sig = (groups, job.step, job.picks, job.places, state)
+        if self.lcd is None or self.signature == sig:
             return
         self.canvas.clear()
         white = (255, 255, 255)
-        if job.groups:
-            # Choose the layout that gives the four groups the largest 8x10 text.
+        if groups:
+            # Largest 8x10 text for four task groups in the available area.
             usable_height = C.LCD_HEIGHT - 38
-            scale, columns = max((min(C.LCD_WIDTH // (32*cols),
-                                      usable_height // (10*(4//cols))), cols)
+            scale, columns = max((min(C.LCD_WIDTH // (32 * cols),
+                                      usable_height // (10 * (4 // cols))), cols)
                                  for cols in (1, 2, 4))
             scale = max(1, scale)
-            for i, group in enumerate(job.groups):
+            for i, group in enumerate(groups):
                 x = (i % columns) * (C.LCD_WIDTH // columns)
-                y = (i // columns) * (usable_height // (4//columns))
-                self.canvas.draw_string((x, y), group + ('+' if i < 3 else ''),
-                                        color=white, scale=scale)
-            self.canvas.draw_string((2, usable_height+1), 'PICK %d PUT %d' % (job.picks, job.places), color=white)
-            self.canvas.draw_string((2, usable_height+19), '%02d %s' % (min(25,job.step),state),
-                                    color=(0,255,100))
+                y = (i // columns) * (usable_height // (4 // columns))
+                self._text(x, y, group + ('+' if i < 3 else ''), white, scale)
+            self._text(2, usable_height + 1,
+                       'PICK %d PUT %d' % (job.picks, job.places), white)
+            self._text(2, usable_height + 19,
+                       '%02d %s' % (min(25, job.step), state), (0, 255, 100))
         else:
-            self.canvas.draw_string((4, 50), state, color=white, scale=2)
+            self._text(4, 50, state, white, 2)
         self.lcd.write(self.canvas)
+        # Only cache the state after the display driver returns successfully.
         self.signature = sig
