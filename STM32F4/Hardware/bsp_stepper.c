@@ -34,6 +34,7 @@ typedef struct
 } StepperState_t;
 
 static StepperState_t s_axis[STEPPER_AXIS_COUNT];
+static volatile uint8_t s_lift_locked;
 
 /*
  * ����/�˳��ٽ�������ѭ�����ж϶������ s_axis��
@@ -140,7 +141,8 @@ static void Stepper_StopUnsafe(StepperAxis_t axis)
 
     /* �����ᶼͣ�˲Źض�ʱ����ʡ���Ҽ��������ٿ�ת */
     if ((s_axis[STEPPER_AXIS_1].busy == 0U) &&
-        (s_axis[STEPPER_AXIS_2].busy == 0U))
+        (s_axis[STEPPER_AXIS_2].busy == 0U) &&
+        ((TIM8->DIER & TIM_DIER_CC2IE) == 0U))
     {
         CLEAR_BIT(TIM8->CR1, TIM_CR1_CEN);
     }
@@ -171,6 +173,7 @@ void Stepper_Init(void)
     s_axis[STEPPER_AXIS_1].remaining_toggles = 0U;
     s_axis[STEPPER_AXIS_1].toggle_interval = 0U;
     s_axis[STEPPER_AXIS_1].busy = 0U;
+    s_lift_locked = 0U;
     s_axis[STEPPER_AXIS_1].direction = GPIO_PIN_RESET;
     s_axis[STEPPER_AXIS_1].enabled = 1U;
     s_axis[STEPPER_AXIS_1].profile_enabled = 0U;
@@ -247,6 +250,10 @@ HAL_StatusTypeDef Stepper_SetDirection(StepperAxis_t axis,
 #endif
 
     primask = Stepper_EnterCritical();
+    if (axis == STEPPER_AXIS_1 && s_lift_locked) {
+        Stepper_ExitCritical(primask);
+        return HAL_ERROR;
+    }
 
     /* �����в������������巢��һ�뻻�����ɶ��� */
     if (s_axis[axis].busy != 0U)
@@ -329,6 +336,10 @@ HAL_StatusTypeDef Stepper_Start(StepperAxis_t axis,
     }
 
     primask = Stepper_EnterCritical();
+    if (axis == STEPPER_AXIS_1 && s_lift_locked) {
+        Stepper_ExitCritical(primask);
+        return HAL_ERROR;
+    }
 
     if (s_axis[axis].busy != 0U)
     {
@@ -449,6 +460,10 @@ HAL_StatusTypeDef Stepper_Feed(StepperAxis_t axis,
     }
 
     primask = Stepper_EnterCritical();
+    if (axis == STEPPER_AXIS_1 && s_lift_locked) {
+        Stepper_ExitCritical(primask);
+        return HAL_ERROR;
+    }
 
     if (s_axis[axis].busy != 0U)
     {
@@ -483,6 +498,16 @@ void Stepper_Stop(StepperAxis_t axis)
 
     primask = Stepper_EnterCritical();
     Stepper_StopUnsafe(axis);
+    Stepper_ExitCritical(primask);
+}
+
+/* Revoke pulse generation before a preempted foreground feed can resume.
+ * Leave driver enable and the independent PC7 compare output as configured. */
+void Stepper_LockLift(void)
+{
+    uint32_t primask = Stepper_EnterCritical();
+    s_lift_locked = 1U;
+    Stepper_StopUnsafe(STEPPER_AXIS_1);
     Stepper_ExitCritical(primask);
 }
 

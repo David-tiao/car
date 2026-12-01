@@ -6,6 +6,7 @@
  * SetAngle/Nudge only change target; Servo_Poll ramps cmd with accel/brake.
  */
 #include "bsp_servo.h"
+#include <math.h>
 #include "tim.h"
 #include "main.h"
 #include "stm32f4xx_hal.h"
@@ -32,6 +33,7 @@ static ServoSlot_t s_servo[SERVO_COUNT] = {
 };
 
 static uint8_t s_inited = 0u;
+static volatile uint8_t s_held;
 static uint32_t s_last_ms = 0u;
 static volatile uint8_t s_pc7_active = 0u;
 static volatile uint8_t s_pc7_high = 0u;
@@ -74,9 +76,9 @@ static float center_angle_deg(void)
 
 static float normalize_pc7_angle(float angle_deg)
 {
-    while (angle_deg < 0.0f) angle_deg += 360.0f;
-    while (angle_deg >= 360.0f) angle_deg -= 360.0f;
-    return angle_deg;
+    if (angle_deg >= 0.0f && angle_deg < 360.0f) return angle_deg;
+    angle_deg = fmodf(angle_deg, 360.0f);
+    return angle_deg < 0.0f ? angle_deg + 360.0f : angle_deg;
 }
 
 static uint16_t angle_to_pulse_us(uint8_t id, float angle_deg)
@@ -162,11 +164,22 @@ static void ensure_enabled(uint8_t id)
     }
 }
 
+/* Serialize one bounded output update with a watchdog hold. */
+static uint8_t begin_update(uint32_t *irq)
+{
+    *irq = __get_PRIMASK();
+    __disable_irq();
+    if (!s_held) return 1U;
+    __set_PRIMASK(*irq);
+    return 0U;
+}
+
 static void set_target(uint8_t id, float angle_deg)
 {
     float old_target;
     float new_target;
-    if (id >= SERVO_COUNT) return;
+    uint32_t irq;
+    if (id >= SERVO_COUNT || !isfinite(angle_deg) || !begin_update(&irq)) return;
     ensure_enabled(id);
     old_target = s_servo[id].target_deg;
     if (id == SERVO_3) {
@@ -179,10 +192,9 @@ static void set_target(uint8_t id, float angle_deg)
                                         SERVO_ANGLE_MIN_DEG, SERVO_ANGLE_MAX_DEG);
     }
     new_target = s_servo[id].target_deg;
-    if (fabsf_local(new_target - old_target) <= SERVO_STOP_EPS_DEG) {
-        return;
-    }
-    s_servo[id].busy = 1u;
+    if (fabsf_local(new_target - old_target) > SERVO_STOP_EPS_DEG)
+        s_servo[id].busy = 1u;
+    __set_PRIMASK(irq);
 }
 
 static void profile_step(uint8_t id, float dt)
@@ -290,6 +302,7 @@ void Servo_Init(void)
     pc7_start();
 
     s_inited = 1u;
+    s_held = 0U;
     s_last_ms = HAL_GetTick();
 
     s_servo[SERVO_1].cmd_deg = SERVO_BOOT_ANGLE_DEG;
@@ -343,7 +356,10 @@ void Servo_Poll(void)
     dt = (float)dt_ms * 0.001f;
 
     for (i = 0u; i < SERVO_COUNT; ++i) {
+        uint32_t irq;
+        if (!begin_update(&irq)) return;
         profile_step(i, dt);
+        __set_PRIMASK(irq);
     }
 }
 
@@ -361,10 +377,13 @@ void Servo_SetAngleRelative(uint8_t id, float delta_deg)
 void Servo_SetAngleRelativeLong(uint8_t id, float delta_deg)
 {
     if (id >= SERVO_COUNT) return;
-    ensure_enabled(id);
     if (id == SERVO_3) {
+        uint32_t irq;
+        if (!isfinite(s_servo[id].target_deg + delta_deg) || !begin_update(&irq)) return;
+        ensure_enabled(id);
         s_servo[id].target_deg += delta_deg;
         s_servo[id].busy = 1u;
+        __set_PRIMASK(irq);
     } else {
         set_target(id, s_servo[id].target_deg + delta_deg);
     }
@@ -390,7 +409,8 @@ void Servo_NudgeAll(float delta_deg)
 
 void Servo_SetAngleImmediate(uint8_t id, float angle_deg)
 {
-    if (id >= SERVO_COUNT) return;
+    uint32_t irq;
+    if (id >= SERVO_COUNT || !isfinite(angle_deg) || !begin_update(&irq)) return;
     ensure_enabled(id);
     if (id != SERVO_3) {
         angle_deg = clampf(angle_deg, SERVO_ANGLE_MIN_DEG, SERVO_ANGLE_MAX_DEG);
@@ -400,6 +420,7 @@ void Servo_SetAngleImmediate(uint8_t id, float angle_deg)
     s_servo[id].vel_dps = 0.0f;
     s_servo[id].busy = 0u;
     apply_cmd(id);
+    __set_PRIMASK(irq);
 }
 
 void Servo_SetPulseUs(uint8_t id, uint16_t pulse_us)
@@ -452,6 +473,20 @@ void Servo_Disable(uint8_t id)
     s_servo[id].busy = 0u;
 }
 
+void Servo_HoldAll(void)
+{
+    uint8_t id;
+    uint32_t irq=__get_PRIMASK();
+    __disable_irq();
+    s_held = 1U;
+    for (id = 0; id < SERVO_COUNT; ++id) {
+        s_servo[id].target_deg = s_servo[id].cmd_deg;
+        s_servo[id].vel_dps = 0.0f;
+        s_servo[id].busy = 0U;
+    }
+    __set_PRIMASK(irq);
+}
+
 void Servo_DisableAll(void)
 {
     Servo_Disable(SERVO_1);
@@ -461,16 +496,19 @@ void Servo_DisableAll(void)
 
 void Servo_EnableAll(void)
 {
+    uint32_t irq;
     if (s_inited == 0u) {
         Servo_Init();
         return;
     }
+    if (!begin_update(&irq)) return;
     ensure_enabled(SERVO_1);
     ensure_enabled(SERVO_2);
     ensure_enabled(SERVO_3);
     apply_cmd(SERVO_1);
     apply_cmd(SERVO_2);
     apply_cmd(SERVO_3);
+    __set_PRIMASK(irq);
 }
 
 void Servo_PC7_TIM8_CC_IRQHandler(void)

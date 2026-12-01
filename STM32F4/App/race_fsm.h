@@ -69,6 +69,7 @@ typedef struct {
     uint8_t qr_valid;
     uint8_t field_mode, field_leg, slow_from;
     uint8_t picks, places;
+    uint16_t degraded_placements; /* Bit 0..11 per off-centre placement. */
     uint32_t entered_ms;
     uint32_t hold_since_ms;
     uint32_t scan_session;

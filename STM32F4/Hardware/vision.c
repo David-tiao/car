@@ -1,5 +1,6 @@
 #include "vision.h"
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,8 +38,9 @@ static int parse_unsigned(const char *text, unsigned long *value)
     unsigned long parsed;
     if (text == NULL || *text == '\0' || value == NULL ||
         !isdigit((unsigned char)text[0])) return 0;
+    errno = 0;
     parsed = strtoul(text, &end, 10);
-    if (end == text || *end != '\0') return 0;
+    if (errno == ERANGE || end == text || *end != '\0') return 0;
     *value = parsed;
     return 1;
 }
@@ -152,8 +154,11 @@ static int queue_uart_frame(VisionContext *vision, const uint8_t *data,
     index = vision->tx_head;
     memcpy(vision->tx_data[index], data, length);
     vision->tx_length[index] = length;
+    uint32_t irq = __get_PRIMASK();
+    __disable_irq();
     vision->tx_head = next;
     start_next_tx(vision);
+    __set_PRIMASK(irq);
     return vision->tx_fault ? 0 : 1;
 }
 
@@ -239,10 +244,36 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
     int count;
     long target, dx, dy, cx, cy, session, step;
     if (vision == NULL || body == NULL) return;
+    if (vision->pending != VISION_TXN_NONE && !strcmp(body, vision->txn_reply)) {
+        if (vision->pending == VISION_TXN_QR) {
+            vision->phase = VISION_IDLE;
+            vision->result = VISION_RESULT_QR_DONE;
+        } else if (vision->pending == VISION_TXN_CANCEL_QR) {
+            vision->phase = VISION_IDLE;
+        }
+        vision->pending = VISION_TXN_NONE;
+        return;
+    }
     count = split_tokens(body, fields, 12);
     if (count <= 0) return;
 
-    if (!strcmp(fields[0], "READY") && count == 2 && !strcmp(fields[1], "IDLE")) {
+    if (!strcmp(fields[0], "PONG") && count == 4) {
+        unsigned long boot, probe_session, token;
+        if (!vision->ping_pending || !parse_unsigned(fields[1], &probe_session) ||
+            probe_session != vision->qr_session || !parse_unsigned(fields[2], &token) ||
+            token != vision->ping_token || !parse_unsigned(fields[3], &boot) ||
+            !boot || boot > UINT32_MAX) return;
+        if (vision->peer_boot && vision->peer_boot != boot) vision->peer_epoch++;
+        vision->peer_boot = (uint32_t)boot;
+        vision->last_pong_ms = now_ms;
+        vision->peer_ready = 1U;
+        vision->ping_pending = 0U;
+        return;
+    }
+    if (!strcmp(fields[0], "READY") && count == 3 && !strcmp(fields[1], "IDLE")) {
+        unsigned long boot;
+        if (!parse_unsigned(fields[2], &boot) || !boot || boot > UINT32_MAX) return;
+        vision->peer_boot = (uint32_t)boot;
         if (Vision_RingActive(vision)) ring_fail(vision, "OPENMV_RESTART");
         if (vision->observation.active) {
             vision->observation.valid = 0U;
@@ -250,9 +281,9 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
             vision->result = VISION_RESULT_ERROR;
         }
         vision->ready = 1U;
-        vision->peer_ready = 1U;
+        vision->peer_ready = 0U;
+        vision->ping_pending = 0U;
         vision->peer_epoch++;
-        vision->rx_seq_valid = 0U;
         vision->phase = VISION_IDLE;
         return;
     }
@@ -268,7 +299,11 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
         o->time_ms=now_ms; o->valid=1U;
         return;
     }
-    if (!strcmp(fields[0], "ACK") && count == 3 && !strcmp(fields[1], "JOB")) {
+    if (!strcmp(fields[0], "ACK") && (count == 3 || count == 4) && !strcmp(fields[1], "JOB")) {
+        if (vision->job_code == 1U && vision->qr_session) {
+            if (count != 4 || !parse_long(fields[3], &session) ||
+                session != vision->qr_session) return;
+        } else if (count != 3) return;
         if (parse_long(fields[2], &target) && vision->phase == VISION_WAIT_ACK &&
             target == vision->job_code) vision->phase = VISION_RUNNING;
         return;
@@ -319,7 +354,8 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
         }
         return;
     }
-    if (!strcmp(fields[0], "DONE") && count == 2 && !strcmp(fields[1], "QR")) {
+    if (!strcmp(fields[0], "DONE") && count == 2 && !strcmp(fields[1], "QR") &&
+        !vision->qr_session && vision->job_code == 1U && vision->phase == VISION_RUNNING) {
         vision->result = VISION_RESULT_QR_DONE;
         return;
     }
@@ -343,6 +379,9 @@ static void handle_body(VisionContext *vision, char *body, uint32_t now_ms)
         return;
     }
     if (!strcmp(fields[0], "IDLE") && count == 1) {
+        if (vision->pending == VISION_TXN_CANCEL_QR ||
+            (vision->job_code == 1U && vision->qr_session &&
+             (vision->phase == VISION_RUNNING || vision->phase == VISION_WAIT_ACK))) return;
         if (vision->ring.state == VISION_RING_WAIT_IDLE) {
             vision->ring.state = VISION_RING_SUCCESS;
             vision->result = VISION_RESULT_ARRIVED;
@@ -357,11 +396,15 @@ static void process_frame(VisionContext *vision, uint32_t now_ms)
     char *body;
     uint16_t sequence;
     int is_ready;
+    unsigned long boot;
     if (!decode_frame(vision->rx_frame, &sequence, &body)) {
         vision->frames_bad++;
         return;
     }
-    is_ready = !strncmp(body, "READY,IDLE", 10U);
+    is_ready = !strncmp(body, "READY,IDLE,", 11) &&
+               parse_unsigned(body + 11, &boot) && boot && boot <= UINT32_MAX;
+    /* A retransmitted announcement from this boot cannot rewind wire SEQ. */
+    if (is_ready && vision->peer_boot == boot) return;
     if (!is_ready && vision->rx_seq_valid && !newer_sequence(sequence, vision->rx_seq)) return;
     vision->rx_seq = sequence;
     vision->rx_seq_valid = 1U;
@@ -584,6 +627,7 @@ int Vision_StartQrJob(VisionContext *vision, uint32_t session, uint32_t now_ms)
     vision->phase = VISION_WAIT_ACK;
     vision->job_code = 1U;
     vision->qr_session = (uint16_t)session;
+    vision->ping_pending = 0U;
     vision->last_request_ms = now_ms;
     vision->result = VISION_RESULT_NONE;
     vision->pos.valid = 0U;
@@ -624,7 +668,7 @@ int Vision_RequestObservation(VisionContext *vision,uint16_t session,uint16_t re
 {
     char body[80]; int n;
     if (!vision || !vision->ready || !vision->peer_ready ||
-        vision->phase!=VISION_IDLE || Vision_RingActive(vision) ||
+        vision->pending != VISION_TXN_NONE || vision->phase!=VISION_IDLE || Vision_RingActive(vision) ||
         session==0U || request==0U || mode<OBS_RAW_SLOT || mode>OBS_HOME ||
         color>6U || ring>3U || slot>2U) return 0;
     n=snprintf(body,sizeof(body),"OBSERVE,%u,%u,%u,%u,%u,%u",
@@ -652,30 +696,53 @@ const VisionObservation *Vision_GetObservation(const VisionContext *vision,uint3
     return &vision->observation;
 }
 
+/* Only one closing operation is outstanding. Retries get a fresh wire sequence
+ * while the payload, expected reply and absolute deadline stay identical. */
+static int send_confirmed(VisionContext *v, VisionTransaction kind,
+                          const char *command, const char *reply, const char *args)
+{
+    if (v->pending != VISION_TXN_NONE) return 0;
+    snprintf(v->txn_body, sizeof(v->txn_body), "%s,%s", command, args);
+    snprintf(v->txn_reply, sizeof(v->txn_reply), "%s,%s", reply, args);
+    v->txn_started_ms = v->txn_sent_ms = HAL_GetTick();
+    v->pending = kind;
+    return Vision_SendBody(v, v->txn_body);
+}
+
 int Vision_EndObservation(VisionContext *vision)
 {
-    char body[48]; int n;
-    if (!vision) return 0;
-    if (!vision->observation.active) return 1;
-    n=snprintf(body,sizeof(body),"OBS_END,%u,%u",
-        (unsigned)vision->observation.session,(unsigned)vision->observation.request);
-    vision->observation.active=0U; vision->observation.valid=0U;
-    return n>0 && n<(int)sizeof(body) && Vision_SendBody(vision,body);
+    char args[20];
+    if (!vision || !vision->observation.active) return 0;
+    snprintf(args, sizeof(args), "%u,%u", (unsigned)vision->observation.session,
+             (unsigned)vision->observation.request);
+    vision->observation.active = vision->observation.valid = 0U;
+    return send_confirmed(vision, VISION_TXN_END, "OBS_END", "ACK,OBS_END", args);
 }
 
 int Vision_ReportProgress(VisionContext *vision,uint16_t session,uint8_t picks,uint8_t places,uint8_t done)
 {
-    char body[48]; int n;
-    if (!vision || !vision->peer_ready || session==0U || picks>12U || places>12U || done>1U)
-        return 0;
-    n=snprintf(body,sizeof(body),"PROGRESS,%u,%u,%u,%u",
-        (unsigned)session,(unsigned)picks,(unsigned)places,(unsigned)done);
-    return n>0 && n<(int)sizeof(body) && Vision_SendBody(vision,body);
+    char args[24];
+    if (!vision || !vision->peer_ready || !session || picks>12U || places>12U ||
+        done>1U || (done && (picks!=12U || places!=12U))) return 0;
+    snprintf(args,sizeof(args),"%u,%u,%u,%u",(unsigned)session,
+             (unsigned)picks,(unsigned)places,(unsigned)done);
+    return send_confirmed(vision, VISION_TXN_PROGRESS, "PROGRESS", "ACK,PROGRESS", args);
+}
+
+int Vision_CancelQr(VisionContext *vision)
+{
+    char args[8];
+    if (!vision || !vision->qr_session || vision->job_code != 1U) return 0;
+    snprintf(args, sizeof(args), "%u", (unsigned)vision->qr_session);
+    vision->phase = VISION_WAIT_IDLE;
+    vision->result = VISION_RESULT_CANCELLED;
+    return send_confirmed(vision, VISION_TXN_CANCEL_QR, "CANCEL,QR", "ACK,CANCEL", args);
 }
 
 int Vision_Cancel(VisionContext *vision)
 {
     if (vision == NULL || !vision->ready) return 0;
+    vision->pending = VISION_TXN_NONE;
     if (!Vision_SendBody(vision, "CANCEL")) return 0;
     vision->observation.active=0U; vision->observation.valid=0U;
     vision->result = VISION_RESULT_CANCELLED;
@@ -872,10 +939,34 @@ void Vision_RingFail(VisionContext *vision, const char *reason)
 void Vision_Poll(VisionContext *vision, uint32_t now_ms)
 {
     if (vision == NULL) return;
+    if (vision->peer_ready && (uint32_t)(now_ms - vision->last_pong_ms) >= VISION_PEER_TIMEOUT_MS) {
+        vision->peer_ready = vision->ping_pending = 0U;
+        vision->peer_epoch++;
+    }
+    if (vision->pending != VISION_TXN_NONE &&
+        (uint32_t)(now_ms - vision->txn_started_ms) >= VISION_ACK_TIMEOUT_MS) {
+        copy_text(vision->last_error, sizeof(vision->last_error), "CONFIRM_TIMEOUT");
+        vision->tx_fault = 1U;
+    }
     drain_rx(vision, now_ms);
-    if (!vision->peer_ready && (uint32_t)(now_ms - vision->last_probe_ms) >= 1000U) {
+    if (vision->rx_fault || vision->tx_fault) return;
+    if (vision->monitor_peer && (uint32_t)(now_ms - vision->last_probe_ms) >= VISION_PING_MS) {
+        char ping[32];
         vision->last_probe_ms = now_ms;
-        (void)Vision_SendBody(vision, "STATUS");
+        if (!vision->ping_pending ||
+            (uint32_t)(now_ms - vision->ping_started_ms) >= VISION_PEER_TIMEOUT_MS) {
+            vision->ping_started_ms = now_ms;
+            vision->ping_token++;
+            vision->ping_pending = 1U;
+        }
+        snprintf(ping, sizeof(ping), "PING,%u,%u", (unsigned)vision->qr_session,
+                 (unsigned)vision->ping_token);
+        (void)Vision_SendBody(vision, ping);
+    }
+    if (vision->pending != VISION_TXN_NONE &&
+        (uint32_t)(now_ms - vision->txn_sent_ms) >= VISION_RETRY_MS) {
+        vision->txn_sent_ms = now_ms;
+        (void)Vision_SendBody(vision, vision->txn_body);
     }
     if (vision->phase == VISION_WAIT_ACK &&
         (uint32_t)(now_ms - vision->last_request_ms) > VISION_ACK_TIMEOUT_MS &&
@@ -895,12 +986,18 @@ uint8_t RaceVision_Init(void)
 {
     Vision_Init(&s_default, NULL, NULL, NULL);
     s_scan_active = 0U;
+    s_default.monitor_peer = 1U;
     return Vision_UartInit(&s_default);
+}
+
+static uint8_t uart_healthy(void)
+{
+    return s_default.ready && !s_default.rx_fault && !s_default.tx_fault;
 }
 
 uint8_t RaceVision_Healthy(void)
 {
-    return s_default.ready && !s_default.rx_fault && !s_default.tx_fault;
+    return uart_healthy() && s_default.peer_ready;
 }
 
 uint8_t RaceVision_BeginScan(void)
@@ -911,14 +1008,16 @@ uint8_t RaceVision_BeginScan(void)
 uint8_t RaceVision_BeginScanSession(uint32_t session)
 {
     static const uint8_t legacy_reset = 'R';
-    uint32_t saved_irq = __get_PRIMASK();
-    if (s_scan_active) return RaceVision_Healthy();
-    __disable_irq();
-    s_default.rx_tail = s_default.rx_head;
-    __set_PRIMASK(saved_irq);
+    if (!uart_healthy() || (session && !s_default.peer_ready)) return 0U;
+    if (s_scan_active) return session == s_default.qr_session;
+    if (!session) {
+        uint32_t saved_irq = __get_PRIMASK();
+        __disable_irq();
+        s_default.rx_tail = s_default.rx_head;
+        __set_PRIMASK(saved_irq);
+    }
     s_default.legacy_collecting = 0U;
     s_default.legacy_len = 0U;
-    if (!RaceVision_Healthy()) return 0U;
     if (!Vision_RingActive(&s_default)) s_default.phase = VISION_IDLE;
     if (!Vision_SendRaw(&s_default, &legacy_reset, 1U)) return 0U;
     s_scan_active = (uint8_t)Vision_StartQrJob(&s_default, session, HAL_GetTick());
@@ -927,13 +1026,14 @@ uint8_t RaceVision_BeginScanSession(uint32_t session)
 
 uint8_t RaceVision_AckQr(uint32_t session)
 {
-    char body[32];
-    int written;
-    if (!s_scan_active || !RaceVision_Healthy() ||
-        session != s_default.qr_session) return 0U;
-    written = snprintf(body, sizeof(body), "ACK,QR,%u", (unsigned)session);
-    return written > 0 && written < (int)sizeof(body) &&
-           Vision_SendBody(&s_default, body);
+    char args[8];
+    if (!s_scan_active || !uart_healthy() || (session && !s_default.peer_ready) ||
+        session != s_default.qr_session)
+        return 0U;
+    if (s_default.pending == VISION_TXN_QR) return 1U;
+    snprintf(args, sizeof(args), "%u", (unsigned)s_default.qr_session);
+    if (!session) return Vision_SendBody(&s_default, "ACK,QR,0");
+    return send_confirmed(&s_default, VISION_TXN_QR, "ACK,QR", "DONE,QR", args);
 }
 
 uint8_t RaceVision_ScanFailed(void)

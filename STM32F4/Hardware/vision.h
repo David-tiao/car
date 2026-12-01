@@ -23,6 +23,12 @@
 #define VISION_RING_STABLE_MS        180U
 #define VISION_RING_STABLE_COUNT     4U
 
+#define VISION_PING_MS       200U
+#define VISION_PEER_TIMEOUT_MS 1000U
+#define VISION_RETRY_MS      150U
+
+typedef enum { VISION_TXN_NONE, VISION_TXN_QR, VISION_TXN_CANCEL_QR, VISION_TXN_END, VISION_TXN_PROGRESS } VisionTransaction;
+
 typedef void (*VisionTx)(const uint8_t *data, size_t length, void *user);
 typedef void (*VisionStop)(void *user);
 
@@ -118,7 +124,12 @@ typedef struct {
     uint32_t frames_ok;
     uint32_t frames_bad;
     uint32_t last_request_ms;
-    uint32_t last_probe_ms;
+    uint32_t last_probe_ms, ping_started_ms, last_pong_ms, peer_boot;
+    uint16_t ping_token;
+    uint8_t monitor_peer, ping_pending;
+    VisionTransaction pending;
+    uint32_t txn_started_ms, txn_sent_ms;
+    char txn_body[48], txn_reply[48];
     uint8_t job_code;
     /* QR session is assigned by STM32 race FSM and echoed by OpenMV V4. */
     uint16_t qr_session;
@@ -161,6 +172,7 @@ int Vision_RequestObservation(VisionContext *vision,uint16_t session,uint16_t re
 const VisionObservation *Vision_GetObservation(const VisionContext *vision,uint32_t now);
 int Vision_EndObservation(VisionContext *vision);
 int Vision_ReportProgress(VisionContext *vision,uint16_t session,uint8_t picks,uint8_t places,uint8_t done);
+int Vision_CancelQr(VisionContext *vision);
 int Vision_Cancel(VisionContext *vision);
 int Vision_Reset(VisionContext *vision);
 int Vision_QueryStatus(VisionContext *vision);

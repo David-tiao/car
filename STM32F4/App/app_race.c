@@ -29,7 +29,7 @@ static RaceInput s_input;
 static PickFsm s_pick;
 static RaceTaskPlan s_plan;
 static AppRingAlign s_ring;
-static uint8_t s_direct_cycle_done;
+static uint8_t s_direct_cycle_done, s_outputs_stopped;
 static uint8_t s_ring_control;
 #if (RACE_PICK_DIRECT_KEY_TEST != 0U)
 static void start_direct_pick(uint32_t now, uint8_t reverse)
@@ -85,6 +85,15 @@ static void stop_outputs(void)
     Motor_Stop(s_chassis->motor_rb);
 }
 
+static void race_fail(RaceError error)
+{
+    uint32_t irq = __get_PRIMASK();
+    __disable_irq();
+    s_control = 0U;
+    Race_Fail(&s_race, s_stalled ? RACE_ERROR_LOOP_STALL : error);
+    __set_PRIMASK(irq);
+}
+
 static void stop_vision_chassis(void *user)
 {
     MecanumChassis_t *chassis = (MecanumChassis_t *)user;
@@ -132,7 +141,7 @@ static uint8_t warmed_up(uint32_t now)
  * All timeouts use unsigned tick differences; no blocking waits. */
 typedef enum {
     M_QR, M_QR_RETRY_ZERO, M_QR_IDLE, M_QR_ZERO, M_FIRST_RAW, M_NEXT, M_ROUTE,
-    M_PRE_TRAY_VIEW, M_PRE_TRAY_OBS, M_PRE_TRAY_ZERO,
+    M_PROGRESS_ACK, M_FINAL_ACK, M_PRE_TRAY_VIEW, M_PRE_TRAY_OBS, M_PRE_TRAY_ZERO,
     M_FIELD_VIEW, M_ALIGN, M_LOCAL, M_FIELD_ZERO,
     M_ARM, M_RAW_CLOSE, M_ARM_RESET,
     M_POST_FIELD_VIEW, M_POST_FIELD_OBS, M_POST_FIELD_ZERO,
@@ -148,6 +157,8 @@ static int32_t s_view_steps;
 static uint32_t s_view_since, s_obs_since, s_obs_tx, s_stage_since;
 static uint16_t s_obs_id;
 static VisionObsMode s_obs_mode;
+static VisionObservation s_closing_sample;
+static uint8_t s_closing;
 static uint8_t s_mission, s_qr_started, s_route_dirty, s_searches, s_corrections;
 static uint8_t s_is_pick, s_is_raw, s_obs_color, s_obs_ring, s_obs_slot;
 static RaceFieldStation s_station;
@@ -186,10 +197,17 @@ static void mission_stage(MissionStage stage,uint32_t now)
 {
     s_mission_stage=stage; s_stage_since=now;
 }
-static void mission_fail(RaceError error)
+static uint8_t advance_task(void)
 {
-    Race_Fail(&s_race,error);
+    uint32_t irq = __get_PRIMASK();
+    uint8_t advanced;
+    __disable_irq();
+    advanced = !s_stalled && s_control && RaceTaskPlan_Advance(&s_plan);
+    __set_PRIMASK(irq);
+    if (!advanced) race_fail(RACE_ERROR_CONFIG);
+    return advanced;
 }
+
 /* No synthetic movement to reset the inactivity timer. Actual chassis
  * odometry plus generated lift/servo progress are the available proxies.
  * Open-loop mechanics cannot prove actual displacement. */
@@ -207,22 +225,28 @@ static uint8_t mission_watch_poll(const RaceFeedback *f,uint32_t now)
     unsigned i; uint8_t progress=0U, slipping;
     uint32_t remaining=AppStepper_GetRemainingSteps(STEPPER_AXIS_1);
     uint32_t irq=__get_PRIMASK();
-    float yaw_delta=f->yaw-s_progress_yaw;
     __disable_irq();
     slipping=MecanumChassis_GetNav()->slipping;
     __set_PRIMASK(irq);
-    if (Vision_GetDefault()->peer_epoch!=s_peer_epoch) {
-        mission_fail(RACE_ERROR_LINK); return 0U;
-    }
     if (slipping) {
         if (!s_slip_pending) { s_slip_pending=1U;s_slip_since=now; }
         else if ((uint32_t)(now-s_slip_since)>=RACE_SLIP_STOP_HOLD_MS) {
-            mission_fail(RACE_ERROR_SLIP); return 0U;
+            race_fail(RACE_ERROR_SLIP); return 0U;
         }
     } else s_slip_pending=0U;
-    if (hypotf(f->x-s_progress_x,f->y-s_progress_y)>=RACE_PROGRESS_DIST_M ||
-        fabsf(atan2f(sinf(yaw_delta),cosf(yaw_delta)))>=RACE_PROGRESS_YAW_RAD) {
-        s_progress_x=f->x;s_progress_y=f->y;s_progress_yaw=f->yaw;progress=1U;
+    if (s_race.state == RACE_RUNNING) {
+        /* Count approach to the commanded target. Odometry jitter or motion
+         * away from it cannot continually renew the inactivity window. */
+        float previous = hypotf(s_race.target_x-s_progress_x, s_race.target_y-s_progress_y);
+        float current = hypotf(s_race.target_x-f->x, s_race.target_y-f->y);
+        float previous_yaw = s_race.target_yaw-s_progress_yaw;
+        float current_yaw = s_race.target_yaw-f->yaw;
+        if (previous-current >= RACE_PROGRESS_DIST_M ||
+            fabsf(atan2f(sinf(previous_yaw),cosf(previous_yaw))) -
+            fabsf(atan2f(sinf(current_yaw),cosf(current_yaw))) >= RACE_PROGRESS_YAW_RAD) {
+            s_progress_x=f->x; s_progress_y=f->y; s_progress_yaw=f->yaw;
+            progress=1U;
+        }
     }
     if (remaining<s_progress_steps) progress=1U;
     s_progress_steps=remaining;
@@ -234,7 +258,7 @@ static uint8_t mission_watch_poll(const RaceFeedback *f,uint32_t now)
     }
     if (progress) s_progress_since=now;
     if ((uint32_t)(now-s_progress_since)>=RACE_NO_PROGRESS_TIMEOUT_MS) {
-        mission_fail(RACE_ERROR_NO_PROGRESS);return 0U;
+        race_fail(RACE_ERROR_NO_PROGRESS);return 0U;
     }
     return 1U;
 }
@@ -275,10 +299,10 @@ static void view_poll(uint32_t now)
     static const float angles[3]={90.0f,0.0f,270.0f};
     if (s_view==VIEW_IDLE || s_view==VIEW_READY || s_view==VIEW_DONE || s_view==VIEW_FAULT)
         return;
-    Servo_Poll(); AppStepper_Poll();
     if ((uint32_t)(now-s_view_since)>=RACE_PICK_LIFT_TIMEOUT_MS) {
         s_view=VIEW_FAULT; return;
     }
+    Servo_Poll(); AppStepper_Poll();
     switch (s_view) {
     case VIEW_LIFT:
         if (!AppStepper_IsBusy(STEPPER_AXIS_1)) {
@@ -334,23 +358,16 @@ static const VisionObservation *obs_poll(uint32_t now)
     VisionContext *v=Vision_GetDefault();
     const VisionObservation *o=Vision_GetObservation(v,now);
     if (v->result==VISION_RESULT_ERROR || (o && o->status==2U)) {
-        mission_fail(RACE_ERROR_VISION_CHECK); return NULL;
+        race_fail(RACE_ERROR_VISION_CHECK); return NULL;
     }
     if ((uint32_t)(now-s_obs_since)>=RACE_OBS_WAIT_MS) {
-        mission_fail(RACE_ERROR_VISION_CHECK); return NULL;
+        race_fail(RACE_ERROR_VISION_CHECK); return NULL;
     }
     if (!o && (uint32_t)(now-s_obs_tx)>=RACE_OBS_RETRY_MS) {
         s_obs_tx=now;
-        if (!obs_send()) mission_fail(RACE_ERROR_LINK);
+        if (!obs_send()) race_fail(RACE_ERROR_LINK);
     }
     return o;
-}
-static uint8_t obs_end(void)
-{
-    if (!Vision_EndObservation(Vision_GetDefault())) {
-        mission_fail(RACE_ERROR_LINK); return 0U;
-    }
-    return 1U;
 }
 static void target_pixel(VisionObsMode mode,float *u,float *v)
 {
@@ -359,6 +376,31 @@ static void target_pixel(VisionObsMode mode,float *u,float *v)
     else if (mode==OBS_STACK_TOP) { *u=RACE_STACK_TARGET_U; *v=RACE_STACK_TARGET_V; }
     else { *u=RACE_MATERIAL_TARGET_U; *v=RACE_MATERIAL_TARGET_V; }
 }
+/* Retain the chosen sample while the peer exits OBSERVE. No dependent
+ * mechanism, local move or new request is dispatched while its ACK is due. */
+static const VisionObservation *closed_observation(uint32_t now)
+{
+    VisionContext *v = Vision_GetDefault();
+    const VisionObservation *o;
+    if (s_closing) {
+        if (v->pending != VISION_TXN_NONE) return NULL;
+        s_closing = 0U;
+        if ((uint32_t)(now-s_closing_sample.time_ms) > VISION_POS_TIMEOUT_MS) {
+            race_fail(RACE_ERROR_VISION_CHECK);
+            return NULL;
+        }
+        return &s_closing_sample;
+    }
+    o = obs_poll(now);
+    if (!o) return NULL;
+    if (o->status != 1U && !(s_mission_stage == M_ALIGN && o->status == 0U &&
+            (uint32_t)(now-s_obs_since) >= RACE_SEARCH_DWELL_MS)) return NULL;
+    s_closing_sample = *o;
+    if (!Vision_EndObservation(v)) race_fail(RACE_ERROR_LINK);
+    else s_closing = 1U;
+    return NULL;
+}
+
 static uint8_t align_step(const VisionObservation *o,const RaceFeedback *f,uint32_t now)
 {
     float a,b,c,d,u,v,ex,ey,det,dx,dy,len,co,si;
@@ -387,14 +429,14 @@ static uint8_t align_step(const VisionObservation *o,const RaceFeedback *f,uint3
         dy*=2.0f*RACE_LOCAL_POSITION_TOL_M/len;
     }
     co=cosf(f->yaw);si=sinf(f->yaw);
-    if (!obs_end() || !Race_StartFieldLocal(&s_race,co*dx-si*dy,si*dx+co*dy,f,now))
+    if (!Race_StartFieldLocal(&s_race,co*dx-si*dy,si*dx+co*dy,f,now))
         return 0U;
     s_route_dirty=1U;return 1U;
 }
 static uint8_t start_leg(RaceFieldLeg leg,const RaceFeedback *f,uint32_t now)
 {
     if (!Race_StartFieldLeg(&s_race,leg,f,now)) {
-        if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_CONFIG);
+        if (s_race.state!=RACE_FAULT) race_fail(RACE_ERROR_CONFIG);
         return 0U;
     }
     s_route_dirty=1U;return 1U;
@@ -411,17 +453,27 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
     uint8_t result; float u,v,offset;
     VisionContext *vision=Vision_GetDefault();
     if (!s_mission || s_race.state==RACE_FAULT || s_race.state==RACE_ABORTED) return;
-    view_poll(now);
-    if (s_view==VIEW_FAULT) { mission_fail(RACE_ERROR_ARM); return; }
-    if (!f->imu_valid || !RaceVision_Healthy()) { mission_fail(!f->imu_valid?RACE_ERROR_IMU:RACE_ERROR_LINK); return; }
+    if (!f->imu_valid) { race_fail(RACE_ERROR_IMU); return; }
     if ((s_race.state==RACE_TASK || s_race.state==RACE_RUNNING) &&
         !Race_FieldPoseSafe(&s_race,f)) {
-        mission_fail(RACE_ERROR_BOUNDARY);return;
+        race_fail(RACE_ERROR_BOUNDARY);return;
     }
+    if (!mission_watch_poll(f,now) || s_stalled) return;
+    if (PickFsm_IsActive(&s_pick) || s_pick.state==PICK_RESETTING) PickFsm_Poll(&s_pick,now);
     if (s_pick.state==PICK_FAULT || s_pick.state==PICK_ABORTED) {
-        mission_fail(RACE_ERROR_ARM);return;
+        race_fail(RACE_ERROR_ARM);return;
     }
-    if (!mission_watch_poll(f,now)) return;
+    view_poll(now);
+    if (s_view==VIEW_FAULT) { race_fail(RACE_ERROR_ARM); return; }
+    if (s_mission_stage==M_PROGRESS_ACK || s_mission_stage==M_FINAL_ACK) {
+        if (vision->pending != VISION_TXN_NONE) return;
+        if (!advance_task()) return;
+        if (s_mission_stage==M_FINAL_ACK) {
+            if (!RaceTaskPlan_Done(&s_plan)) { race_fail(RACE_ERROR_CONFIG); return; }
+            s_mission=0U; s_race.state=RACE_DONE;
+        } else mission_stage(M_NEXT,now);
+        return;
+    }
     if (s_mission_stage==M_QR_RETRY_ZERO) {
         /* Scan timeout already selected the next route action, but never
          * dispatch it until the observation pose is safely retracted. */
@@ -430,12 +482,12 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
             s_route_dirty=1U;
             mission_stage(M_QR,now);
         } else if ((uint32_t)(now-s_stage_since)>=RACE_PICK_LIFT_TIMEOUT_MS)
-            mission_fail(RACE_ERROR_ARM);
+            race_fail(RACE_ERROR_ARM);
         return;
     }
     if (s_mission_stage==M_QR) {
         if (s_race.state==RACE_DONE) {
-            if (!s_race.qr_valid || !s_plan.valid) { mission_fail(RACE_ERROR_CONFIG);return; }
+            if (!s_race.qr_valid || !s_plan.valid) { race_fail(RACE_ERROR_CONFIG);return; }
             Mecanum_Stop(s_chassis);
             s_race.state=RACE_TASK;
             mission_stage(M_QR_IDLE,now);
@@ -445,7 +497,7 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
             if (s_view==VIEW_IDLE || s_view==VIEW_DONE) view_begin(VIEW_QR,0U,now);
             if (s_view==VIEW_READY) {
                 s_race.entered_ms=now;
-                if (!RaceVision_BeginScanSession(s_race.scan_session)) mission_fail(RACE_ERROR_LINK);
+                if (!RaceVision_BeginScanSession(s_race.scan_session)) race_fail(RACE_ERROR_LINK);
                 else s_qr_started=1U;
             }
         }
@@ -455,7 +507,7 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
         if (vision->phase==VISION_IDLE && vision->result==VISION_RESULT_QR_DONE) {
             RaceVision_EndScan();view_end(now);mission_stage(M_QR_ZERO,now);
         } else if ((uint32_t)(now-s_stage_since)>=RACE_OBS_WAIT_MS)
-            mission_fail(RACE_ERROR_LINK);
+            race_fail(RACE_ERROR_LINK);
         return;
     }
     if (s_mission_stage==M_QR_ZERO) {
@@ -466,27 +518,25 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
         if (s_race.state!=RACE_DONE) return;
         Mecanum_Stop(s_chassis);s_race.state=RACE_TASK;
         if (s_mission_stage==M_FIRST_RAW) { mission_stage(M_NEXT,now);return; }
-        if (!a) { mission_fail(RACE_ERROR_CONFIG);return; }
+        if (!a) { race_fail(RACE_ERROR_CONFIG);return; }
         if (s_mission_stage==M_LOCAL) {
-            if (!obs_begin(s_before_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(s_before_field,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_ALIGN,now);
         } else if (a->kind==TASK_ACTION_RETURN_START) {
-            if (!Race_FieldAtHome(&s_race,f) || s_race.picks!=12U || s_race.places!=12U ||
-                !RaceTaskPlan_Advance(&s_plan) || !RaceTaskPlan_Done(&s_plan)) {
-                mission_fail(RACE_ERROR_BOUNDARY);return;
+            if (!Race_FieldAtHome(&s_race,f) || s_race.picks!=12U || s_race.places!=12U) {
+                race_fail(RACE_ERROR_BOUNDARY);return;
             }
             if (!Vision_ReportProgress(vision,(uint16_t)s_race.scan_session,
                                        s_race.picks,s_race.places,1U)) {
-                mission_fail(RACE_ERROR_LINK);return;
+                race_fail(RACE_ERROR_LINK);return;
             }
-            s_mission=0U;s_race.state=RACE_DONE;
+            mission_stage(M_FINAL_ACK,now);
         } else {
-            if (!RaceTaskPlan_Advance(&s_plan)) mission_fail(RACE_ERROR_CONFIG);
-            else mission_stage(M_NEXT,now);
+            if (advance_task()) mission_stage(M_NEXT,now);
         }
         return;
     }
-    if (!a) { mission_fail(RACE_ERROR_CONFIG);return; }
+    if (!a) { race_fail(RACE_ERROR_CONFIG);return; }
     switch (s_mission_stage) {
     case M_NEXT:
         switch (a->kind) {
@@ -512,7 +562,7 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
             s_station=FIELD_STATION_STORE;s_before_field=OBS_EMPTY_RING;s_after_field=OBS_STORE_COLOR;break;
         case TASK_ACTION_STACK_STORAGE:
             s_station=FIELD_STATION_STORE;s_before_field=OBS_STACK_BASE;s_after_field=OBS_STACK_TOP;break;
-        default: mission_fail(RACE_ERROR_CONFIG);return;
+        default: race_fail(RACE_ERROR_CONFIG);return;
         }
         s_is_raw=a->kind==TASK_ACTION_PICK;
         s_is_pick=s_is_raw || a->kind==TASK_ACTION_RETRIEVE_ROUGH;
@@ -521,13 +571,13 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
         break;
     case M_PRE_TRAY_VIEW:
         if (s_view==VIEW_READY) {
-            if (!obs_begin(s_is_pick?OBS_TRAY_EMPTY:OBS_TRAY_COLOR,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(s_is_pick?OBS_TRAY_EMPTY:OBS_TRAY_COLOR,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_PRE_TRAY_OBS,now);
         }
         break;
     case M_PRE_TRAY_OBS:
-        o=obs_poll(now);
-        if (o && o->status==1U && obs_end()) {
+        o=closed_observation(now);
+        if (o && o->status==1U) {
             view_end(now);mission_stage(M_PRE_TRAY_ZERO,now);
         }
         break;
@@ -536,26 +586,26 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
         break;
     case M_FIELD_VIEW:
         if (s_view==VIEW_READY) {
-            if (!obs_begin(s_before_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(s_before_field,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_ALIGN,now);
         }
         break;
     case M_ALIGN:
-        o=obs_poll(now);
+        o=closed_observation(now);
         if (o && o->status==1U) {
             result=align_step(o,f,now);
-            if (result==2U && obs_end()) { view_end(now);mission_stage(M_FIELD_ZERO,now); }
+            if (result==2U) { view_end(now);mission_stage(M_FIELD_ZERO,now); }
             else if (result==1U) mission_stage(M_LOCAL,now);
-            else if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_VISION_CHECK);
+            else if (s_race.state!=RACE_FAULT) race_fail(RACE_ERROR_VISION_CHECK);
         } else if (o && o->status==0U && (uint32_t)(now-s_obs_since)>=RACE_SEARCH_DWELL_MS &&
                    s_race.state==RACE_TASK) {
-            if (++s_searches>RACE_LOCAL_SEARCH_MAX_STEPS || !obs_end()) {
-                mission_fail(RACE_ERROR_VISION_CHECK);break;
+            if (++s_searches>RACE_LOCAL_SEARCH_MAX_STEPS) {
+                race_fail(RACE_ERROR_VISION_CHECK);break;
             }
             offset=((s_searches+1U)/2U)*RACE_LOCAL_SEARCH_STEP_M;
             if ((s_searches&1U)==0U) offset=-offset;
             if (!Race_StartFieldSearch(&s_race,s_station,offset,f,now)) {
-                if (s_race.state!=RACE_FAULT) mission_fail(RACE_ERROR_BOUNDARY);
+                if (s_race.state!=RACE_FAULT) race_fail(RACE_ERROR_BOUNDARY);
             } else { s_route_dirty=1U;mission_stage(M_LOCAL,now); }
         }
         break;
@@ -564,22 +614,22 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
             uint32_t extra=a->kind==TASK_ACTION_STACK_STORAGE?RACE_STACK_EXTRA_STEPS:0U;
             if (!PickFsm_PrepareTransfer(&s_pick,&s_pick_config,a->item,extra,s_is_raw) ||
                 !(s_is_pick?PickFsm_Start(&s_pick,now):PickFsm_StartReverse(&s_pick,now)))
-                mission_fail(RACE_ERROR_ARM);
+                race_fail(RACE_ERROR_ARM);
             else mission_stage(M_ARM,now);
         }
         break;
     case M_ARM:
         if (s_is_raw && s_pick.state==PICK_FORWARD_CLOSE && !s_pick.grasp_confirmed) {
-            if (!obs_begin(OBS_RAW_CLOSE,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(OBS_RAW_CLOSE,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_RAW_CLOSE,now);
         } else if (PickFsm_IsDone(&s_pick)) {
             PickFsm_Reset(&s_pick,now);mission_stage(M_ARM_RESET,now);
         }
         break;
     case M_RAW_CLOSE:
-        o=obs_poll(now);
-        if (o && o->status==1U && obs_end()) {
-            if (!PickFsm_ConfirmGrasp(&s_pick)) mission_fail(RACE_ERROR_ARM);
+        o=closed_observation(now);
+        if (o && o->status==1U) {
+            if (!PickFsm_ConfirmGrasp(&s_pick)) race_fail(RACE_ERROR_ARM);
             else mission_stage(M_ARM,now);
         }
         break;
@@ -588,23 +638,29 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
             if (s_is_raw) begin_post_tray(a,now);
             else { view_begin(VIEW_FIELD,a->item,now);mission_stage(M_POST_FIELD_VIEW,now); }
         } else if ((uint32_t)(now-s_stage_since)>=RACE_PICK_SERVO_TIMEOUT_MS)
-            mission_fail(RACE_ERROR_ARM);
+            race_fail(RACE_ERROR_ARM);
         break;
     case M_POST_FIELD_VIEW:
         if (s_view==VIEW_READY) {
-            if (!obs_begin(s_after_field,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(s_after_field,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_POST_FIELD_OBS,now);
         }
         break;
     case M_POST_FIELD_OBS:
-        o=obs_poll(now);
+        o=closed_observation(now);
         if (o && o->status==1U) {
             target_pixel(s_after_field,&u,&v);
             /* Never move or push already released material to improve its score. */
-            if (fabsf((float)o->u-u)<=RACE_VERIFY_TOL_PX &&
-                fabsf((float)o->v-v)<=RACE_VERIFY_TOL_PX && obs_end()) {
-                view_end(now);mission_stage(M_POST_FIELD_ZERO,now);
+            float ex=fabsf((float)o->u-u), ey=fabsf((float)o->v-v);
+            if (ex>RACE_VERIFY_TOL_PX || ey>RACE_VERIFY_TOL_PX) {
+                /* Only a verified placement inside the measured recovery
+                 * window can continue at reduced precision. */
+                if (s_is_pick || !(hypotf(ex,ey)<=RACE_RECOVERABLE_RADIUS_PX)) {
+                    race_fail(RACE_ERROR_VISION_CHECK); break;
+                }
+                s_race.degraded_placements |= (uint16_t)(1U << s_race.places);
             }
+            view_end(now);mission_stage(M_POST_FIELD_ZERO,now);
         }
         break;
     case M_POST_FIELD_ZERO:
@@ -612,26 +668,31 @@ static void poll_mission(const RaceFeedback *f,uint32_t now)
         break;
     case M_POST_TRAY_VIEW:
         if (s_view==VIEW_READY) {
-            if (!obs_begin(s_is_pick?OBS_TRAY_COLOR:OBS_TRAY_EMPTY,a,now)) mission_fail(RACE_ERROR_LINK);
+            if (!obs_begin(s_is_pick?OBS_TRAY_COLOR:OBS_TRAY_EMPTY,a,now)) race_fail(RACE_ERROR_LINK);
             else mission_stage(M_POST_TRAY_OBS,now);
         }
         break;
     case M_POST_TRAY_OBS:
-        o=obs_poll(now);
-        if (o && o->status==1U && obs_end()) {
+        o=closed_observation(now);
+        if (o && o->status==1U) {
             view_end(now);mission_stage(M_POST_TRAY_ZERO,now);
         }
         break;
     case M_POST_TRAY_ZERO:
         if (s_view==VIEW_DONE) {
-            if (s_is_pick) s_race.picks++; else s_race.places++;
-            if (!RaceTaskPlan_Advance(&s_plan)) mission_fail(RACE_ERROR_CONFIG);
-            else if (!Vision_ReportProgress(vision,(uint16_t)s_race.scan_session,
-                                             s_race.picks,s_race.places,0U)) mission_fail(RACE_ERROR_LINK);
-            else mission_stage(M_NEXT,now);
+            uint32_t irq=__get_PRIMASK();
+            __disable_irq();
+            if (!s_stalled && s_control) {
+                if (s_is_pick) s_race.picks++; else s_race.places++;
+            }
+            __set_PRIMASK(irq);
+            if (s_stalled) { race_fail(RACE_ERROR_LOOP_STALL); return; }
+            if (!Vision_ReportProgress(vision,(uint16_t)s_race.scan_session,
+                                             s_race.picks,s_race.places,0U)) race_fail(RACE_ERROR_LINK);
+            else mission_stage(M_PROGRESS_ACK,now);
         }
         break;
-    default: mission_fail(RACE_ERROR_CONFIG);break;
+    default: race_fail(RACE_ERROR_CONFIG);break;
     }
 }
 #endif /* RACE_FULL_MISSION */
@@ -641,10 +702,10 @@ void AppRace_Init(MecanumChassis_t *chassis)
     s_chassis = chassis;
     memset(&s_plan,0,sizeof(s_plan));
 #if RACE_FULL_MISSION
-    s_mission=0U;s_qr_started=0U;s_route_dirty=0U;s_obs_id=0U;s_view=VIEW_IDLE;
+    s_mission=0U;s_qr_started=0U;s_route_dirty=0U;s_obs_id=0U;s_view=VIEW_IDLE;s_closing=0U;
     s_mission_stage=M_QR;
 #endif
-    s_direct_cycle_done = 0U;
+    s_direct_cycle_done = s_outputs_stopped = 0U;
     s_ring_control = 0U;
     Race_Init(&s_race);
     s_boot = HAL_GetTick();
@@ -675,22 +736,25 @@ void AppRace_Init(MecanumChassis_t *chassis)
     stop_outputs();
     Mecanum_SetSpeedLimit(chassis, RACE_MOVE_SPEED_MPS, RACE_TURN_SPEED_RADPS);
     Mecanum_SetTolerance(chassis, RACE_POSITION_TOL_M * 0.5f, RACE_YAW_TOL_RAD * 0.5f);
-    if (!RaceVision_Init()) Race_Fail(&s_race, RACE_ERROR_LINK);
+    if (!RaceVision_Init()) race_fail(RACE_ERROR_LINK);
     Vision_SetStop(Vision_GetDefault(), stop_vision_chassis, chassis);
     AppRingAlign_Init(&s_ring, Vision_GetDefault(), chassis, &s_ring_config);
-    if (!app_imu_ok()) Race_Fail(&s_race, RACE_ERROR_IMU);
+    if (!app_imu_ok()) race_fail(RACE_ERROR_IMU);
 }
 
 uint8_t AppRace_ControlTick(void)
 {
     if (s_chassis == NULL) return 0U;
-    if ((s_active || s_ring_control) &&
+    if (!s_stalled && (s_active || s_ring_control) &&
         (uint32_t)(HAL_GetTick() - s_last_poll) >= RACE_IMU_STALE_MS) {
         s_stalled = 1U;
         s_control = 0U;
         s_active = 0U;
         stop_outputs();
-        PickFsm_Abort(&s_pick);
+        if (RACE_PICK_ENABLE) {
+            Stepper_LockLift();
+            Servo_HoldAll();
+        }
     }
     return s_control;
 }
@@ -705,7 +769,8 @@ void AppRace_Poll(void)
     RaceFeedback current;
     char code[RACE_TASK_CODE_SIZE];
     uint8_t input_event;
-    uint8_t can_start;
+    uint8_t can_start, has_qr;
+    VisionContext *vision = Vision_GetDefault();
 #if RACE_FULL_MISSION
     uint8_t was_scan=(s_race.state==RACE_RUNNING &&
         s_race.actions[s_race.action_index].kind==RACE_ACTION_SCAN);
@@ -715,20 +780,32 @@ void AppRace_Poll(void)
         s_last_imu = now;
     }
     current = feedback(now);
-    if (s_stalled) Race_Fail(&s_race, RACE_ERROR_LOOP_STALL);
-    if (!RaceVision_Healthy() && (s_race.state == RACE_READY || s_race.state == RACE_RUNNING)) {
-        Race_Fail(&s_race, RACE_ERROR_LINK);
+    if (s_stalled) race_fail(RACE_ERROR_LOOP_STALL);
+    has_qr = RaceVision_Poll(code);
+    if (vision->rx_fault || vision->tx_fault ||
+        ((s_race.state == RACE_RUNNING || s_ring_control) && !RaceVision_Healthy())) {
+        if (s_race.state == RACE_READY || s_race.state == RACE_RUNNING || s_race.state == RACE_TASK)
+            race_fail(RACE_ERROR_LINK);
     }
-    if (RaceVision_Poll(code)) {
+#if RACE_FULL_MISSION
+    if (s_mission && (!RaceVision_Healthy() || vision->peer_epoch != s_peer_epoch ||
+        vision->result == VISION_RESULT_ERROR)) race_fail(RACE_ERROR_LINK);
+#endif
+#if RACE_FULL_MISSION
+    if (s_mission && s_mission_stage == M_QR && s_race.state == RACE_RUNNING &&
+        (uint32_t)(now-s_race.entered_ms) >= s_race.actions[s_race.action_index].timeout_ms)
+        has_qr = 0U;
+#endif
+    if (has_qr) {
         if (Race_SubmitQr(&s_race, s_race.scan_session, code)) {
             /* Exactly once: validate and build the plan before moving on. */
             if (!RaceVision_AckQr(s_race.scan_session)) {
-                Race_Fail(&s_race, RACE_ERROR_LINK);
+                race_fail(RACE_ERROR_LINK);
             } else if (!RaceTaskPlan_Build(&s_plan,
                                            (const uint8_t (*)[3])s_race.colors,
                                            (const uint8_t (*)[3])s_race.positions) ||
                        !RaceTaskPlan_Start(&s_plan)) {
-                Race_Fail(&s_race, RACE_ERROR_CONFIG);
+                race_fail(RACE_ERROR_CONFIG);
             }
         } else if ((s_race.state == RACE_RUNNING
 #if RACE_FULL_MISSION
@@ -739,22 +816,19 @@ void AppRace_Poll(void)
             /* OpenMV retries QR until ACK, which itself may be lost.
              * Re-ACK identical data without advancing the race plan twice. */
             if (!RaceVision_AckQr(s_race.scan_session))
-                Race_Fail(&s_race, RACE_ERROR_LINK);
+                race_fail(RACE_ERROR_LINK);
         }
     }
     if (s_race.state == RACE_RUNNING &&
         s_race.actions[s_race.action_index].kind == RACE_ACTION_SCAN &&
         RaceVision_ScanFailed()) {
-        Race_Fail(&s_race, RaceVision_Healthy() ?
-                  RACE_ERROR_SCAN_TIMEOUT : RACE_ERROR_LINK);
+        race_fail(RACE_ERROR_LINK);
     }
     if (
 #if RACE_FULL_MISSION
         !s_mission &&
 #endif
-        (s_ring_control || Vision_RingActive(Vision_GetDefault()))) {
-        if (s_stalled && Vision_RingActive(Vision_GetDefault()))
-            (void)Vision_Cancel(Vision_GetDefault());
+        (s_race.state == RACE_READY && (s_ring_control || Vision_RingActive(Vision_GetDefault())))) {
         AppRingAlign_Poll(&s_ring, now);
         if (Vision_RingFailed(Vision_GetDefault())) {
             s_ring_control = 0U;
@@ -776,7 +850,7 @@ void AppRace_Poll(void)
  #else
     can_start = (s_race.state == RACE_READY) && warmed_up(now) && current.imu_valid;
 #if RACE_FULL_MISSION
-    can_start=can_start && Vision_GetDefault()->peer_ready && PickFsm_IsReady(&s_pick);
+    can_start=can_start && RaceVision_Healthy() && PickFsm_IsReady(&s_pick);
 #endif
  #endif
     input_event = RaceInput_Poll(&s_input, now,
@@ -794,16 +868,16 @@ void AppRace_Poll(void)
         uint8_t zone = (input_event & RACE_INPUT_LONG_RELEASE) ? 2U : 1U;
         if (Race_SelectZone(&s_race, zone)) {
 #if RACE_FULL_MISSION
-            if (!mission_config_valid()) Race_Fail(&s_race,RACE_ERROR_CONFIG);
+            if (!mission_config_valid()) race_fail(RACE_ERROR_CONFIG);
             else if (!Race_PreflightField(zone,&current,now))
-                Race_Fail(&s_race,RACE_ERROR_BOUNDARY);
+                race_fail(RACE_ERROR_BOUNDARY);
             else if (Race_StartFieldQr(&s_race,&current,now)) {
                 s_mission=1U;s_route_dirty=1U;s_qr_started=0U;
                 mission_watch_start(&current,now);
                 mission_stage(M_QR,now);
             }
 #else
-            if (RACE_MISSION_CALIBRATED == 0U) Race_Fail(&s_race,RACE_ERROR_CONFIG);
+            if (RACE_MISSION_CALIBRATED == 0U) race_fail(RACE_ERROR_CONFIG);
             else (void)Race_StartQrRoute(&s_race,&current,now);
 #endif
         }
@@ -819,7 +893,7 @@ void AppRace_Poll(void)
         /* Failed QR view: close old session before moving to next search point. */
         RaceVision_EndScan();
         Mecanum_Stop(s_chassis);
-        if (!Vision_Cancel(Vision_GetDefault())) mission_fail(RACE_ERROR_LINK);
+        if (!Vision_CancelQr(Vision_GetDefault())) race_fail(RACE_ERROR_LINK);
         else {
             s_qr_started=0U;
             view_end(now);
@@ -827,15 +901,7 @@ void AppRace_Poll(void)
         }
     }
     if (s_mission && s_race.state!=RACE_FAULT && s_race.state!=RACE_ABORTED) {
-        if (PickFsm_IsActive(&s_pick) || s_pick.state==PICK_RESETTING) PickFsm_Poll(&s_pick,now);
         poll_mission(&current,now);
-    }
-    if (s_mission && (s_race.state==RACE_FAULT || s_race.state==RACE_ABORTED)) {
-        s_mission=0U;s_route_dirty=0U;s_view=VIEW_FAULT;
-        RaceVision_EndScan();
-        (void)Vision_EndObservation(Vision_GetDefault());
-        (void)Vision_Cancel(Vision_GetDefault());
-        PickFsm_Abort(&s_pick);stop_outputs();s_control=0U;
     }
 #else
     Race_Tick(&s_race, &current, now);
@@ -843,11 +909,11 @@ void AppRace_Poll(void)
         RaceTaskPlan_Current(&s_plan) != 0 &&
         RaceTaskPlan_Current(&s_plan)->kind == TASK_ACTION_PICK) {
         if ((RACE_PICK_ENABLE != 0U) && !PickFsm_Start(&s_pick, now)) {
-            s_race.error = RACE_ERROR_CONFIG;
-            s_race.state = RACE_FAULT;
+            race_fail(RACE_ERROR_CONFIG);
         }
     }
-    if (PickFsm_IsActive(&s_pick) || s_pick.state == PICK_RESETTING) PickFsm_Poll(&s_pick, now);
+    if (s_race.state != RACE_FAULT && s_race.state != RACE_ABORTED &&
+        (PickFsm_IsActive(&s_pick) || s_pick.state == PICK_RESETTING)) PickFsm_Poll(&s_pick, now);
 #if (RACE_PICK_DIRECT_KEY_TEST != 0U)
     if (PickFsm_IsDone(&s_pick)) {
         s_direct_cycle_done = 1U;
@@ -860,6 +926,24 @@ void AppRace_Poll(void)
         PickFsm_Reset(&s_pick, now);
     }
 #endif /* RACE_FULL_MISSION */
+    if (s_stalled) race_fail(RACE_ERROR_LOOP_STALL);
+    if (s_race.state == RACE_FAULT || s_race.state == RACE_ABORTED) {
+        saved_irq = __get_PRIMASK();
+        __disable_irq();
+        s_active = s_control = s_ring_control = 0U;
+        __set_PRIMASK(saved_irq);
+        if (!s_outputs_stopped) {
+            stop_outputs();
+            if (RACE_PICK_ENABLE) Stepper_LockLift();
+            PickFsm_Abort(&s_pick);
+            RaceVision_EndScan();
+            (void)Vision_Cancel(Vision_GetDefault());
+            s_outputs_stopped = 1U;
+        }
+#if RACE_FULL_MISSION
+        s_mission=0U; s_route_dirty=0U; s_view=VIEW_FAULT;
+#endif
+    }
     if (s_race.state == RACE_RUNNING &&
 #if RACE_FULL_MISSION
         !(s_mission && s_mission_stage==M_QR_RETRY_ZERO) &&
@@ -891,13 +975,13 @@ void AppRace_Poll(void)
 #else
         if (action->kind == RACE_ACTION_SCAN &&
             !RaceVision_BeginScanSession(s_race.scan_session)) {
-            Race_Fail(&s_race, RACE_ERROR_LINK);
+            race_fail(RACE_ERROR_LINK);
         }
 #endif
     }
     saved_irq = __get_PRIMASK();
     __disable_irq();
-    if (s_stalled) Race_Fail(&s_race, RACE_ERROR_LOOP_STALL);
+    if (s_stalled) race_fail(RACE_ERROR_LOOP_STALL);
     s_active = (s_race.state == RACE_RUNNING) || PickFsm_IsActive(&s_pick) ||
                s_ring_control
 #if RACE_FULL_MISSION
@@ -927,7 +1011,7 @@ const RaceTaskPlan *AppRace_TaskPlan(void)
 
 uint8_t AppRace_StartRingAlign(uint8_t target)
 {
-    if (s_chassis == NULL || s_race.state != RACE_READY || s_ring_control ||
+    if (s_chassis == NULL || !RaceVision_Healthy() || s_race.state != RACE_READY || s_ring_control ||
         PickFsm_IsActive(&s_pick)) return 0U;
     s_ring_control = AppRingAlign_Start(&s_ring, target, HAL_GetTick());
     return s_ring_control;

@@ -137,6 +137,9 @@
 #define RACE_STACK_TARGET_V          120.0f
 #define RACE_ALIGN_TOL_PX            8.0f
 #define RACE_VERIFY_TOL_PX           12.0f
+/* Calibrate the largest safe off-centre placement for all supported stations.
+ * Zero disables reduced-precision continuation. */
+#define RACE_RECOVERABLE_RADIUS_PX   0.0f
 /* Image pixel change per body-frame metre, at the field view pose.
  * Raw slot and material-top planes differ from the ground ring plane. */
 #define RACE_RAW_J00                 0.0f

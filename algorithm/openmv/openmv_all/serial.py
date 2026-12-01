@@ -149,6 +149,10 @@ class V4Link:
         if seq > 65535 or not 1 <= size <= 128 or size != len(body) or '*' in body:
             return None
         fields = tuple(body.split(','))
+        # A rebooted STM32 probes before it can start a fresh scan session.
+        # Discovery only elicits a challenged PONG and cannot rebase commands.
+        if len(fields) == 3 and fields[:2] == ('PING', '0'):
+            return fields
         new_scan = (self.restart_scan and fields[:2] == ('JOB', '1') and
                     (len(fields) == 2 or (len(fields) == 3 and fields[2].isdigit()
                      and len(fields[2]) <= 5 and int(fields[2]) <= 65535)))

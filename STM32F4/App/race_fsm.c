@@ -63,6 +63,7 @@ uint8_t Race_SelectZone(RaceFsm *race, uint8_t zone)
 
 void Race_Fail(RaceFsm *race, RaceError error)
 {
+    if (race->state == RACE_FAULT || race->state == RACE_ABORTED) return;
     race->error = error;
     race->state = RACE_FAULT;
 }
@@ -231,12 +232,6 @@ static uint8_t footprint(FieldPose p, uint8_t zone, RaceFieldLeg leg, uint8_t ho
     return 1U;
 }
 
-uint8_t Race_FieldPoseSafe(const RaceFsm *race, const RaceFeedback *feedback)
-{
-    return race != NULL && race->field_mode && valid_feedback(feedback) &&
-        footprint(field_pose(race, feedback), race->zone, (RaceFieldLeg)race->field_leg, 0U);
-}
-
 uint8_t Race_FieldAtHome(const RaceFsm *race, const RaceFeedback *feedback)
 {
     return race != NULL && race->field_mode && valid_feedback(feedback) && still(feedback) &&
@@ -257,6 +252,22 @@ static uint8_t field_segment_safe(FieldPose from, FieldPose to, uint8_t zone, Ra
         if (!footprint(p,zone,leg,0U)) return 0U;
     }
     return 1U;
+}
+
+uint8_t Race_FieldPoseSafe(const RaceFsm *race, const RaceFeedback *f)
+{
+    FieldPose p, projected;
+    float co, si;
+    /* Preview one foreground watchdog window at measured body velocity.
+     * Measured braking distance and real slip remain calibration inputs. */
+    const float seconds = RACE_IMU_STALE_MS * 0.001f;
+    if (!race || !race->field_mode || !valid_feedback(f)) return 0U;
+    p = field_pose(race, f);
+    co = cosf(p.yaw); si = sinf(p.yaw);
+    projected.x = p.x + seconds*(co*f->vx-si*f->vy);
+    projected.y = p.y + seconds*(si*f->vx+co*f->vy);
+    projected.yaw = p.yaw + seconds*f->omega;
+    return field_segment_safe(p, projected, race->zone, (RaceFieldLeg)race->field_leg);
 }
 
 static FieldPose dock(RaceFieldStation station)
@@ -480,7 +491,7 @@ uint8_t Race_StartFieldLocal(RaceFsm *race,float dx,float dy,
             if (hypotf(p.x-d.x,p.y-d.y)<=RACE_LOCAL_SEARCH_LIMIT_M+RACE_POSITION_TOL_M &&
                 hypotf(x-d.x,y-d.y)<=RACE_LOCAL_SEARCH_LIMIT_M) bounded=1U;
         }
-        if (!bounded) return 0U;
+        if (!bounded) { Race_Fail(race,RACE_ERROR_BOUNDARY); return 0U; }
     }
     if (!field_move(&r,race,FIELD_LOCAL,&p,x,y)) {
         Race_Fail(race,RACE_ERROR_BOUNDARY); return 0U;

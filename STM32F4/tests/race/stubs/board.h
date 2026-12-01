@@ -18,6 +18,10 @@ typedef struct {
     float vx_target, vy_target, omega_target;
     uint8_t body_frame, mode, target_reached;
 } MecanumChassis_t;
+#ifdef TEST_FULL_MISSION
+#include "nav.h"
+Nav_t *MecanumChassis_GetNav(void);
+#endif
 extern uint8_t OLED_GRAM[128][8];
 uint32_t HAL_GetTick(void);
 int HAL_GPIO_ReadPin(void *port, uint16_t pin);

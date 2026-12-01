@@ -1,5 +1,5 @@
 # Car-linux V4 通信协议：物理量、控制量、反馈量
-2026-11-30，基线 afcf4bc；记录实际实现，不改变线协议。三类按字段语义划分，不是三条串口。STM32唯一运动与任务调度者，OpenMV仅观测/显示。
+2026-11-30，适用于 CL-SW-REV-001 整改后的成套 STM32/OpenMV。三类按字段语义划分，不是三条串口。STM32唯一运动与任务调度者，OpenMV仅观测/显示。
 
 ## 物理层
 OpenMV UART3 P4 TX→STM32 PD9 RX、P5 RX←PD8 TX，共地；115200 baud、8N1，板卡TTL电平实际核对。帧 `@SEQ,LEN,BODY*XX\n`：SEQ 0..65535递增回绕，LEN为BODY ASCII字节数（STM32上限128），XX为从SEQ至BODY末尾字节异或的两位十六进制，非CRC。@重同步，LF结束。裸R为扫码重同步兼容字节，不是普通控制帧。以下只写BODY。
@@ -18,10 +18,12 @@ u右v下，左上原点，RGB565/QVGA。status非1时(0,0)为占位，不得作�
 ## 2. 控制量（STM32→OpenMV）
 | BODY | 语义 |
 |---|---|
-| STATUS | 查询就绪/状态 |
+| PING,session,token | 每200 ms探测；扫码前session=0，之后沿用扫码会话 |
+| STATUS | 查询当前状态 |
 | 裸R + JOB,1,session | 新扫码，非零16位会话 |
 | OBSERVE,session,request,mode,color,ring,slot | 指定观察目标，重复同一完整请求幂等 |
-| OBS_END,session,request | 停止指定观察，当前无专用ACK |
+| OBS_END,session,request | 停止指定观察，等待同一会话和请求的退出确认 |
+| CANCEL,QR,session | 结束未读码的本次停靠；ACK,CANCEL,session 后才可驶向下个搜索点 |
 | CANCEL | 取消当前观察并回IDLE |
 | RESET | 清视觉任务并回IDLE，不代表机械回零 |
 | JOB,code[,tol_x,tol_y]、ALIGN,ring,session、STEP_DONE,step,flag、ARRIVED,RING,ring,dx,dy,session,count | 历史接口，非本轮主流程；不得与主流程混用 |
@@ -43,16 +45,21 @@ session/request=1..65535，独立于线帧SEQ；request本场递增。color=0无
 ## 3. 反馈量（状态、确认、任务结果）
 | BODY | 方向 | 含义 |
 |---|---|---|
-| READY,IDLE | MV→F4 | 对端就绪；观察中收到使旧观察失效 |
-| ACK,JOB,1 | MV→F4 | 收到扫码任务，不含会话 |
+| READY,IDLE,boot | MV→F4 | 上电代号；新代号使在途比赛故障，同代重复公告不重置序号 |
+| PONG,session,token,boot | MV→F4 | 当期探测的回执；会话和挑战号均匹配才刷新在线时间 |
+| ACK,JOB,1,session | MV→F4 | 仅确认当前非零扫码会话 |
 | QR,code,session | MV→F4 | 15字符四组三位数+分隔；第一批色/位置、第二批色/粗加工位置；两批颜色集合一致 |
 | ACK,QR,session | F4→MV | 任务码已接收；重复同一码不重复建计划 |
-| DONE,QR 与 IDLE | MV→F4 | 扫码事务结束 |
+| DONE,QR,session | MV→F4 | 在转为空闲后回复；同会话的重复ACK,QR可以重新取得终结结果 |
+| ACK,OBS_END,session,request | MV→F4 | 对端已退出指定观察，同一退出可重复确认 |
 | OBSERVED,session,request,mode,status,u,v | MV→F4 | 三标识匹配，status=0未找到/不稳、1确认、2缺少标定；u/v属于物理量 |
-| PROGRESS,session,picks,places,done | F4→MV | 已确认抓/放0..12，done=0/1；相机显示，不是执行指令；无专用ACK |
+| PROGRESS,session,picks,places,done | F4→MV | 已确认抓/放0..12，done=0/1；相机应用累计值并更新显示后回执 |
+| ACK,PROGRESS,session,picks,places,done | MV→F4 | 精确回显累计值和完成位；最终确认后 STM32 才进入 DONE |
 | ERR,reason / LOST,kind,... / TIMEOUT / IDLE | MV→F4 | 故障/丢失/超时/空闲，按各状态处理 |
 | STATUS,state、ACK,ALIGN,ring,session | MV→F4 | 状态/兼容确认；STATUS,state当前电控无专用解析 |
 
-时序：STATUS→READY；R+JOB→ACK→QR→ACK,QR→DONE,QR→IDLE；每次对位/抓放前后OBSERVE→OBSERVED→OBS_END；STM32完成真实前后确认才PROGRESS。观测150ms初值、STM32本地接收新鲜度450ms、重试500ms、等待12s；相机时间戳未在线传。OBS_END/PROGRESS无确认、重启/丢帧与显示一致性需联调；不能宣称可靠交付。兼容V5及旧#SEQ不用于非零会话比赛主流程。
+启动前需收到匹配的 PONG。运行中距上一次有效回执达到 1000 ms，或对端上电代号变化，协调器锁存链路故障。STATUS 回复自身状态。扫码未读出合法任务时最多停靠三点；启动 ACK 缺失、协议 ERR 或通信静默使比赛停车。
 
-规则复核后：STM32以READY,IDLE接收次数作为本地peer_epoch，启动后收到新的READY即锁存故障；不增加线帧字段。扫码超时重试先CANCEL并等IDLE、机械收回后才行驶。均待联合验证。
+非零会话的扫码终结把“已退出”和“已完成”合并在一个 DONE,QR,session 中。ACK,QR、CANCEL,QR、OBS_END 和 PROGRESS 使用同一组字段重传，每 150 ms 重试，总确认期限 1600 ms。相机保留最近已退出的观测请求和已结束的扫码会话。收到退出确认前，底盘、视角或机械状态不进入依赖这次观测的下一步。观测样本有效期仍为 450 ms，退出确认过晚会拒绝使用旧样本。进度每次确认后推进任务索引，最终确认丢失不会重做抓放或再次计数。
+
+V4 帧版本标识沿用现有配置，部署时应从同一提交取 STM32 固件和 openmv_all。兼容的零会话扫码仍使用旧终结格式。

@@ -91,6 +91,7 @@ HAL_StatusTypeDef Stepper_Feed(StepperAxis_t axis,
 /* ����ֹͣ */
 void Stepper_Stop(StepperAxis_t axis);
 void Stepper_StopAll(void);
+void Stepper_LockLift(void); /* Released by Stepper_Init only. */
 
 /* �����Ƿ��ڷ����壨1=æ��*/
 uint8_t Stepper_IsBusy(StepperAxis_t axis);

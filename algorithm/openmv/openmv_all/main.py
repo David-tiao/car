@@ -257,12 +257,15 @@ class ElectricalApp:
         self.materials = MaterialDetector()
         self.stations = StationVision(self.materials)
         self.reset()
-        self.link.send('READY', 'IDLE')
+        self.boot_id = int.from_bytes(os.urandom(4), 'little') or 1
+        self.link.send('READY', 'IDLE', self.boot_id)
 
     def reset(self):
         self.board = Mission()
         self.source = None
         self.mission_session = 0
+        self.closed_qr = None
+        self.closed_obs = 0
         self.observation = None
         self.idle()
 
@@ -322,6 +325,8 @@ class ElectricalApp:
                 self.state = 'QR'
                 self.board = Mission()
                 self.mission_session = session
+                self.closed_qr = None
+                self.closed_obs = 0
                 self.source = None
             elif job == 40:
                 self.state = 'AREA'
@@ -331,7 +336,7 @@ class ElectricalApp:
                 self.state = 'MATERIAL'
                 self.source.tracker.clear()
                 self.source.track_id = None
-            self.accept = ('ACK', 'JOB', job)
+            self.accept = ('ACK', 'JOB', job, session) if job == 1 and session else ('ACK', 'JOB', job)
         self.request = command
         self.link.send(*self.accept)
 
@@ -353,6 +358,10 @@ class ElectricalApp:
         key = (session, request, mode, color, ring, slot)
         if self.observation == key:
             return  # retry is idempotent; do not reset temporal confirmation
+        if request <= self.closed_obs:
+            return
+        if self.observation is not None:
+            raise ValueError('OBS_BUSY')
         self.observation = key
         self.state = 'OBSERVE'
         self.stable = StablePoint()
@@ -368,11 +377,23 @@ class ElectricalApp:
 
     def command(self, cmd):
         name = cmd[0]
-        if name == 'OBSERVE':
+        if name == 'PING' and len(cmd) == 3:
+            session = self.number(cmd[1], 0, 65535)
+            token = self.number(cmd[2], 0, 65535)
+            if session == self.mission_session or (session == 0 and self.state in ('IDLE', 'DONE')):
+                self.link.send('PONG', session, token, self.boot_id)
+        elif name == 'OBSERVE':
             self.begin_observation(cmd)
         elif name == 'OBS_END' and len(cmd) == 3:
-            if self.observation and tuple(int(x) for x in cmd[1:]) == self.observation[:2]:
+            session = self.number(cmd[1], 1, 65535)
+            request = self.number(cmd[2], 1, 65535)
+            if session != self.mission_session:
+                return
+            if self.observation and (session, request) == self.observation[:2]:
                 self.idle()
+                self.closed_obs = request
+            if request == self.closed_obs:
+                self.link.send('ACK', 'OBS_END', session, request)
         elif name == 'PROGRESS' and len(cmd) == 5:
             session = self.number(cmd[1], 1, 65535)
             picks = self.number(cmd[2], 0, 12)
@@ -382,30 +403,41 @@ class ElectricalApp:
                 raise ValueError('PROGRESS_SESSION')
             if picks < self.board.picks or places < self.board.places:
                 return
+            if (done and (picks, places) != (12, 12)) or (self.state == 'DONE' and not done):
+                return
             self.board.picks, self.board.places = picks, places
             self.board.step = min(25, picks + places + 1)
             if done:
                 self.state = 'DONE'
+            self.panel.update(self.board, self.state)
+            self.link.send('ACK', 'PROGRESS', session, picks, places, done)
         elif name in ('JOB', 'SCAN_BEGIN', 'ALIGN'):
             request = ('JOB',) + cmd[1:] if name == 'SCAN_BEGIN' else cmd
             self.start(request, name == 'SCAN_BEGIN')
         elif cmd == ('RESET',):
             self.reset()
             self.link.send('IDLE')
+        elif name == 'CANCEL' and len(cmd) == 3 and cmd[1] == 'QR':
+            session = self.number(cmd[2], 1, 65535)
+            if session == self.mission_session and self.state in ('QR', 'IDLE'):
+                self.idle()
+                self.link.send('ACK', 'CANCEL', session)
         elif cmd == ('CANCEL',):
             self.idle()
             self.source = None
             self.link.send('IDLE')
         elif cmd == ('STATUS',):
-            if self.state == 'IDLE':
-                self.link.send('READY', 'IDLE')
-            else:
-                self.link.send('STATUS', self.state)
+            self.link.send('STATUS', self.state)
         elif name == 'ACK' and len(cmd) == 3 and cmd[1] == 'QR':
-            if (self.state == 'QR' and self.qr is not None and
-                    self.number(cmd[2], 0, 65535) == self.session):
-                self.link.finish('DONE', 'QR')
+            session = self.number(cmd[2], 0, 65535)
+            if self.state == 'QR' and self.qr is not None and session == self.session:
                 self.idle()
+                self.closed_qr = session
+            if self.closed_qr == session:
+                if session:
+                    self.link.send('DONE', 'QR', session)
+                else:
+                    self.link.finish('DONE', 'QR')
         elif name == 'STEP_DONE' and len(cmd) == 3:
             step = self.number(cmd[1], 0, 65535)
             if self.state == 'RING' and self.wait_step and step == self.step and cmd[2] in ('0', '1'):

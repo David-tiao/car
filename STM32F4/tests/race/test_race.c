@@ -286,7 +286,7 @@ static void test_v4_qr_session_contract(void)
     assert(strstr(v4_tx, "JOB,1,23*") != NULL);
     assert(vision.qr_session == 23U);
     assert(vision.phase == VISION_WAIT_ACK);
-    inject_v4(&vision, 0U, "ACK,JOB,1", 10U, 0);
+    inject_v4(&vision, 0U, "ACK,JOB,1,23", 10U, 0);
     assert(vision.phase == VISION_RUNNING);
 
     /* A tagged V4 session must never accept the old no-session syntax. */
@@ -307,19 +307,20 @@ static void test_v4_qr_session_contract(void)
     assert(strcmp(code, "156+123+516+231") == 0);
     inject_v4(&vision, 5U, "QR,156+123+516+231,23", 20U, 0);
     assert(!Vision_TakeQr(&vision, code));
-    assert(Vision_SendBody(&vision, "ACK,QR,23"));
-    assert(strstr(v4_tx, "ACK,QR,23*") != NULL);
+    /* Uncorrelated terminal frames cannot finish a competition session. */
     inject_v4(&vision, 6U, "DONE,QR", 20U, 0);
-    assert(vision.result == VISION_RESULT_QR_DONE);
+    assert(vision.result == VISION_RESULT_NONE);
     inject_v4(&vision, 7U, "IDLE", 20U, 0);
-    assert(vision.phase == VISION_IDLE);
+    assert(vision.phase == VISION_RUNNING);
+    assert(Vision_Cancel(&vision));
+    inject_v4(&vision, 8U, "IDLE", 21U, 0);
     assert(Vision_StartQrJob(&vision, 24U, 30U));
     assert(vision.qr_session == 24U);
     /* Stale QR from scan 23 cannot activate the new scan. */
-    inject_v4(&vision, 8U, "ACK,JOB,1", 31U, 0);
-    inject_v4(&vision, 9U, "QR,156+123+516+231,23", 32U, 0);
+    inject_v4(&vision, 9U, "ACK,JOB,1,24", 31U, 0);
+    inject_v4(&vision, 10U, "QR,156+123+516+231,23", 32U, 0);
     assert(!Vision_TakeQr(&vision, code));
-    inject_v4(&vision, 10U, "QR,156+123+516+231,24", 32U, 0);
+    inject_v4(&vision, 11U, "QR,156+123+516+231,24", 32U, 0);
     assert(Vision_TakeQr(&vision, code));
 }
 

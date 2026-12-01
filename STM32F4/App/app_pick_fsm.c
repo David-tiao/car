@@ -75,6 +75,7 @@ static void enter_state(PickFsm *fsm, PickState state, uint32_t now)
 static void fail(PickFsm *fsm, PickError error)
 {
     AppStepper_Stop(PICK_LIFT_AXIS);
+    Servo_HoldAll();
     fsm->error = error;
     fsm->state = PICK_FAULT;
 }
@@ -568,6 +569,7 @@ void PickFsm_Abort(PickFsm *fsm)
 {
     if (fsm == 0) return;
     AppStepper_Stop(PICK_LIFT_AXIS);
+    Servo_HoldAll();
     fsm->state = PICK_ABORTED;
 }
 

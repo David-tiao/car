@@ -85,3 +85,6 @@ J=[[Δu_x/dx,Δu_y/dy],[Δv_x/dx,Δv_y/dy]]，位移m，结果px/m；STM32使用
 
 ## 今晚提交资料
 俯视整车带尺和方向箭头；两个启停区放车照片；二维码板三位置原图；原料盘三/二/一料及低位合爪视频；两工位空环与遮号环、单/双层同姿态原图；三车槽空/有料原图；三组J原始数据。只填已知，不知道标TODO。开发方负责转换并录入 [race_config.h](../Config/race_config.h)、[config.py](../../algorithm/openmv/openmv_all/config.py)。RACE_MISSION_CALIBRATED=0 不得仅改为1；路线与机械净空、观测可行性、联合验收前置检查均需满足。
+
+
+放置后若希望允许精度降级，应在各相关工位测量正确颜色、环号、层高下仍可安全取回或继续码垛的像素范围。`RACE_RECOVERABLE_RADIUS_PX` 取各工位均能满足的保守半径，默认 0。超出理想误差但落入已标定的安全窗口时，`RaceFsm.degraded_placements` 按放置次序记录（位 0 对应首次放置）。弱识别、未知层高和超出安全窗口仍使任务停止。

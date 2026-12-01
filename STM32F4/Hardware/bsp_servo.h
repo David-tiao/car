@@ -68,6 +68,8 @@ void Servo_SetPulseUs(uint8_t id, uint16_t pulse_us);
 void Servo_Center(uint8_t id);
 void Servo_CenterAll(void);
 void Servo_Disable(uint8_t id);
+/* Freeze each profile at the last commanded pulse, preserving output enable. */
+void Servo_HoldAll(void);
 void Servo_DisableAll(void);
 void Servo_EnableAll(void);
 
