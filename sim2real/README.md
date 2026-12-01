@@ -70,3 +70,7 @@ curl -s http://127.0.0.1:8080/api/telemetry
 
 原 `/cmd_vel` 独立只读观察器保留为旧代码兼容，但**不再是 `/keyboard` 默认页面或默认通信路径**。
 完整启动及验收步骤见 `sim2real/docs/FOUR_MODES.md`。
+
+## RL 分支简洁界面
+
+SIM / TEST / REAL / KEYBOARD 共用地图优先布局：核心状态与操作常显，设置、任务流程、诊断及 TEST 实验按需展开；点击 i 查看说明。Car RL Studio 仍从导航进入。仅表现层变化，原数据接口、模式隔离和安全约束保持不变。RL 本地启动：`python3 sim2real/server.py --host 127.0.0.1 --port 8081`（从 RL 仓库根目录执行），浏览 `/sim`、`/test`、`/real`、`/keyboard`、`/rl_compare.html`。不要将旧车的快捷命令误用于 RL 工作树。

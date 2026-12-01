@@ -1,0 +1,50 @@
+/* Car RL Studio visual language, scoped to legacy Sim2Real pages. */
+body.compact-console{background:#0b1019;color:#e8eef7;letter-spacing:0}
+.compact-console .app-shell{max-width:1440px;padding-inline:20px}
+.compact-console .topbar{min-height:64px;padding:8px 0}
+.compact-console .brand-title{font-size:18px}
+.compact-console .brand-title span,.compact-console .brand-sub,.compact-console .topbar-build,.compact-console .topbar-sep{display:none}
+.compact-console #carModeSwitch{margin:10px 0!important;padding:10px 12px!important;border:1px solid #263449!important;border-radius:10px!important;background:#111a27!important;box-shadow:none!important}
+.compact-console #carModeSwitch .car-mode-title{margin-bottom:8px}
+.compact-console #carModeSwitch .car-mode-links{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.compact-console #carModeSwitch a{min-height:0!important;padding:7px 9px!important;margin:0!important;background:#182434!important;border:1px solid #35445a!important;border-radius:7px!important;box-shadow:none!important;text-align:center}
+.compact-console #carModeSwitch a[aria-current=page]{background:#183434!important;border-color:#5ce0c6!important}
+.compact-console #carModeSwitch a small{display:none}
+.compact-console #carModeSwitch .compact-help{margin-top:5px}
+.compact-console #carModeSwitch .car-mode-caption{margin:0}
+.compact-console .panel,.compact-console .metric,.compact-console .field-hero-panel,.compact-console .sidebar .settings-view,.compact-console .sidebar .settings-directory{background:#111a27;border:1px solid #263449;border-radius:12px;box-shadow:none}
+.compact-console .field-hero-panel{padding:14px;margin:10px 0}
+.compact-console .field-hero-panel .panel-heading h2{font-size:19px}
+.compact-console .map-panel-heading-badge{display:none}
+.compact-console .field-hero-panel .map-stage{padding:9px;background:#0d1622;border-color:#263449}
+.compact-console .field-hero-panel .map-frame{max-width:min(660px,100%);margin-inline:auto;box-shadow:none}
+.compact-console .dashboard{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:10px}
+.compact-console .maincol,.compact-console .sidebar{gap:10px}
+.compact-console .metric{min-height:0;padding:10px 12px;gap:3px}
+.compact-console .metric strong{font-size:22px}
+.compact-console .metric-foot{font-size:11px}
+.compact-console .sidebar .settings-directory{grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px;padding:10px}
+.compact-console .settings-directory .directory-item{min-height:40px;padding:7px}
+.compact-console .settings-directory .directory-item small{display:none}
+.compact-console .sidebar .settings-view{margin:0;padding:14px}
+.compact-console .settings-view-head{margin-bottom:10px}
+.compact-console .compact-fold{min-width:0;border:1px solid #263449;border-radius:10px;background:#111a27;color:#e8eef7;margin:5px 0}
+.compact-console .compact-fold-title{cursor:pointer;padding:10px 14px;font-size:14px;font-weight:650;list-style:none}
+.compact-console .compact-fold-title::-webkit-details-marker,.compact-console .compact-help summary::-webkit-details-marker{display:none}
+.compact-console .compact-fold-title:before{content:"›";display:inline-block;margin-right:10px;color:#a0afc2;font-size:17px}
+.compact-console .compact-fold[open]>.compact-fold-title:before{transform:rotate(90deg)}
+.compact-console .compact-fold[open]>.compact-fold-title{border-bottom:1px solid #263449}
+.compact-console .compact-fold>.panel,.compact-console .compact-fold>#carTestPanel,.compact-console .compact-fold>#carTestMissionReplay,.compact-console .compact-fold>#carV4QrLab,.compact-console .compact-fold>#carTestStm32Workbench{margin:0!important;border:0!important;box-shadow:none!important;border-radius:0 0 10px 10px!important}
+.compact-console .compact-fold>.sidebar{padding:10px}
+.compact-console #fieldWorkbenchSlot>.compact-fold:not([open]){margin:0}
+.compact-console .field-stage-layout.has-workbench:has(#fieldWorkbenchSlot>.compact-fold:not([open])){grid-template-columns:minmax(0,1fr)}
+.compact-console .compact-help{display:inline-block;position:relative;vertical-align:middle;margin:3px 5px;max-width:100%}
+.compact-console .compact-help>summary{display:grid;place-items:center;width:24px;height:24px;box-sizing:border-box;border:1px solid #52637b;border-radius:50%;color:#b2c2d5;font:bold 13px Georgia,serif;cursor:pointer;list-style:none}
+.compact-console .compact-help[open]>summary{border-color:#5ce0c6;color:#5ce0c6}
+.compact-console .compact-help-body{position:relative;z-index:2;max-width:min(660px,80vw);padding:10px 12px;margin-top:5px;border:1px solid #40536b;border-radius:8px;background:#1a283b;color:#e8eef7;font:13px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+.compact-console .compact-help-body>.release-banner{margin:0;padding:8px;background:none;border:0;box-shadow:none}
+.compact-console .compact-help-body p{margin:0;line-height:1.65}
+.compact-console .compact-help summary:focus-visible,.compact-console .compact-fold-title:focus-visible{outline:2px solid #5ce0c6;outline-offset:3px}
+.compact-console .ops-summary,.compact-console #cameraDashboard>summary,.compact-console #rosPanel>summary{padding:10px!important}
+.compact-console .ops-summary .ops-kicker,.compact-console .ops-summary small,.compact-console .ros-summary-sub{font-size:11px}
+@media(max-width:700px){.compact-console .app-shell{padding-inline:10px}.compact-console #carModeSwitch .car-mode-links{grid-template-columns:repeat(2,minmax(0,1fr))}.compact-console .metric-row{grid-template-columns:repeat(2,minmax(0,1fr))}.compact-console .topbar-right{font-size:11px}.compact-console .compact-fold>.sidebar{display:block}}
