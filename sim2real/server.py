@@ -18,6 +18,7 @@ import secrets
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from web_mode_gateway import mode_get, mode_post
+from rl_reports import handle as handle_rl_reports
 from keyboard_local_ros2_autostart import stop as stop_keyboard_local_ros2
 
 ROOT = Path(__file__).resolve().parent
@@ -357,6 +358,8 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        if handle_rl_reports(self):
+            return
         if mode_get(self):
             return
         parsed = urlsplit(self.path)

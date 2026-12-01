@@ -67,7 +67,41 @@ function load(v){
  $("meta").textContent=v.episodes_per_policy+" 回合/组 · seed "+v.seed_start+" · 模型 SHA256 "+(typeof v.model_sha256==="string"?v.model_sha256:"未记录");
  $("seed").disabled=false;$("progress").disabled=$("play").disabled=!data.trace;select();
 }
-$("report").addEventListener("change",async e=>{const token=++generation;clear();const f=e.target.files[0];if(!f){$("status").textContent="等待选择报告";return;}try{if(f.size>64*1024*1024)throw Error("文件超过 64 MiB");const v=JSON.parse(await f.text());if(token!==generation)return;load(v);$("status").textContent="已读取 "+f.name+" · SIM_SMOKE / 仅离线";}catch(err){if(token!==generation)return;clear();$("status").textContent=err.message;}});
+$("report").addEventListener("change",async e=>{const token=++generation;clear();$("catalog").value="";const f=e.target.files[0];if(!f){$("status").textContent="等待选择报告";return;}try{if(f.size>64*1024*1024)throw Error("文件超过 64 MiB");const v=JSON.parse(await f.text());if(token!==generation)return;load(v);$("status").textContent="已读取 "+f.name+" · SIM_SMOKE / 仅离线";}catch(err){if(token!==generation)return;clear();$("status").textContent=err.message;}});
 $("seed").addEventListener("change",select);$("progress").addEventListener("input",()=>{pause();render();});
 $("play").addEventListener("click",()=>{if(!data?.trace)return;if(timer!==null){pause();return;}if(Number($("progress").value)>=Number($("progress").max))$("progress").value=0;render();$("play").textContent="暂停";timer=setInterval(()=>{const p=$("progress");p.value=Number(p.value)+1;render();if(Number(p.value)>=Number(p.max))pause();},100);});
+async function readCatalogReport(id){
+ const token=++generation;clear();
+ if(!id){$("status").textContent="请选择对比实验";return;}
+ $("status").textContent="正在加载 "+id;
+ try{
+  const response=await fetch("/api/rl/report?id="+encodeURIComponent(id),{cache:"no-store"});
+  if(!response.ok)throw Error("读取报告失败（HTTP "+response.status+"）");
+  const v=await response.json();if(token!==generation)return;
+  load(v);$("status").textContent="已读取 "+id+" · SIM_SMOKE / 仅离线";
+ }catch(err){if(token===generation){clear();$("status").textContent=err.message;}}
+}
+async function refreshCatalog(){
+ const token=++generation;clear();const el=$("catalog");el.disabled=true;el.replaceChildren();
+ const prompt=document.createElement("option");prompt.value="";prompt.textContent="请选择实验";el.append(prompt);
+ if(location.protocol==="file:"){
+  $("status").textContent="当前是静态文件。请启动 RL Sim2Real 服务，通过 http://127.0.0.1:8081/rl_compare.html 打开，或展开手动导入。";return;
+ }
+ $("status").textContent="正在扫描本地实验目录…";
+ try{
+  const response=await fetch("/api/rl/reports",{cache:"no-store"});
+  if(!response.ok)throw Error("实验列表不可用（HTTP "+response.status+"）");
+  const v=await response.json();if(token!==generation)return;
+  if(!Array.isArray(v.reports))throw Error("实验列表格式错误");
+  for(const r of v.reports){
+   if(typeof r.id!=="string"||typeof r.label!=="string")continue;
+   const option=document.createElement("option");option.value=r.id;option.textContent=r.label;el.append(option);
+  }
+  if(el.options.length===1){$("status").textContent="未找到 compare*.json。请先运行 compare 生成报告，再刷新列表。";return;}
+  el.disabled=false;el.selectedIndex=1;await readCatalogReport(el.value);
+ }catch(err){if(token===generation)$("status").textContent=err.message+"；请确认启动的是最新 RL 分支服务，或手动导入。";}
+}
+$("catalog").addEventListener("change",()=>readCatalogReport($("catalog").value));
+$("refresh").addEventListener("click",refreshCatalog);
 clear();
+refreshCatalog();
