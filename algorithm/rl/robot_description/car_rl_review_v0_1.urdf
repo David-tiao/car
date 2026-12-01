@@ -1,0 +1,137 @@
+<?xml version="1.0"?>
+<!-- Car-linux-RL V0.1 REVIEW ONLY. Wheel centers/radius from firmware; all other geometry, masses, inertia, joint limits and sensor mounts are placeholders. NOT FOR CONTROL OR PHYSICS TRAINING. -->
+<robot name="car_rl_review_v0_1">
+  <link name="base_footprint"/>
+  <link name="base_link">
+    <inertial><origin xyz="0 0 0.035" rpy="0 0 0"/><mass value="2"/><inertia ixx="0.00621666667" ixy="0" ixz="0" iyy="0.0112333333" iyz="0" izz="0.0158166667"/></inertial>
+    <visual><origin xyz="0 0 0.035" rpy="0 0 0"/><geometry><box size="0.25 0.18 0.07"/></geometry><material name="base_link_color"><color rgba="0.22 0.27 0.33 1"/></material></visual>
+    <collision><origin xyz="0 0 0.035" rpy="0 0 0"/><geometry><box size="0.25 0.18 0.07"/></geometry></collision>
+  </link>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/><origin xyz="0 0 0.04" rpy="0 0 0"/>
+  </joint>
+  <link name="wheel_lf_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.12"/><inertia ixx="6.4e-05" ixy="0" ixz="0" iyy="9.6e-05" iyz="0" izz="6.4e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry><material name="wheel_lf_link_color"><color rgba="0.12 0.12 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry></collision>
+  </link>
+  <joint name="wheel_lf_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_lf_link"/><origin xyz="0.093 0.11 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <link name="wheel_rf_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.12"/><inertia ixx="6.4e-05" ixy="0" ixz="0" iyy="9.6e-05" iyz="0" izz="6.4e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry><material name="wheel_rf_link_color"><color rgba="0.12 0.12 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry></collision>
+  </link>
+  <joint name="wheel_rf_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_rf_link"/><origin xyz="0.093 -0.11 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <link name="wheel_lb_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.12"/><inertia ixx="6.4e-05" ixy="0" ixz="0" iyy="9.6e-05" iyz="0" izz="6.4e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry><material name="wheel_lb_link_color"><color rgba="0.12 0.12 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry></collision>
+  </link>
+  <joint name="wheel_lb_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_lb_link"/><origin xyz="-0.093 0.11 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <link name="wheel_rb_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.12"/><inertia ixx="6.4e-05" ixy="0" ixz="0" iyy="9.6e-05" iyz="0" izz="6.4e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry><material name="wheel_rb_link_color"><color rgba="0.12 0.12 0.12 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.04" length="0.04"/></geometry></collision>
+  </link>
+  <joint name="wheel_rb_joint" type="continuous">
+    <parent link="base_link"/><child link="wheel_rb_link"/><origin xyz="-0.093 -0.11 0" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <link name="lidar_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.1"/><inertia ixx="3.8125e-05" ixy="0" ixz="0" iyy="3.8125e-05" iyz="0" izz="6.125e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.035" length="0.03"/></geometry><material name="lidar_link_color"><color rgba="0.1 0.65 0.3 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.035" length="0.03"/></geometry></collision>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_link"/><origin xyz="0.065 0 0.10" rpy="0 0 0"/>
+  </joint>
+  <link name="camera1_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.025"/><inertia ixx="3.85416667e-06" ixy="0" ixz="0" iyy="2.60416667e-06" iyz="0" izz="3.85416667e-06"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.035 0.025"/></geometry><material name="camera1_link_color"><color rgba="0.1 0.5 0.85 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.035 0.025"/></geometry></collision>
+  </link>
+  <joint name="camera1_joint" type="fixed">
+    <parent link="base_link"/><child link="camera1_link"/><origin xyz="0.12 0 0.095" rpy="0 0 0"/>
+  </joint>
+  <link name="mast_link">
+    <inertial><origin xyz="0 0 0.115" rpy="0 0 0"/><mass value="0.25"/><inertia ixx="0.00113541667" ixy="0" ixz="0" iyy="0.00112083333" iyz="0" izz="5.20833333e-05"/></inertial>
+    <visual><origin xyz="0 0 0.115" rpy="0 0 0"/><geometry><box size="0.03 0.04 0.23"/></geometry><material name="mast_link_color"><color rgba="0.65 0.66 0.68 1"/></material></visual>
+    <collision><origin xyz="0 0 0.115" rpy="0 0 0"/><geometry><box size="0.03 0.04 0.23"/></geometry></collision>
+  </link>
+  <joint name="mast_joint" type="fixed">
+    <parent link="base_link"/><child link="mast_link"/><origin xyz="-0.07 0 0.07" rpy="0 0 0"/>
+  </joint>
+  <link name="lift_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.1"/><inertia ixx="3.54166667e-05" ixy="0" ixz="0" iyy="2.70833333e-05" iyz="0" izz="4.20833333e-05"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.045 0.055 0.035"/></geometry><material name="lift_link_color"><color rgba="0.7 0.7 0.72 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.045 0.055 0.035"/></geometry></collision>
+  </link>
+  <joint name="lift_joint" type="prismatic">
+    <parent link="mast_link"/><child link="lift_link"/><origin xyz="0 0 0.035" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.18" effort="10" velocity="0.03"/>
+  </joint>
+  <link name="arm_link">
+    <inertial><origin xyz="0.065 0 0" rpy="0 0 0"/><mass value="0.12"/><inertia ixx="1.85e-05" ixy="0" ixz="0" iyy="0.00017525" iyz="0" izz="0.00018125"/></inertial>
+    <visual><origin xyz="0.065 0 0" rpy="0 0 0"/><geometry><box size="0.13 0.035 0.025"/></geometry><material name="arm_link_color"><color rgba="0.78 0.57 0.19 1"/></material></visual>
+    <collision><origin xyz="0.065 0 0" rpy="0 0 0"/><geometry><box size="0.13 0.035 0.025"/></geometry></collision>
+  </link>
+  <joint name="arm_yaw_joint" type="revolute">
+    <parent link="lift_link"/><child link="arm_link"/><origin xyz="0.02 0 0.025" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="3.14159265" effort="1" velocity="1"/>
+  </joint>
+  <link name="camera2_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.025"/><inertia ixx="3.85416667e-06" ixy="0" ixz="0" iyy="2.60416667e-06" iyz="0" izz="3.85416667e-06"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.035 0.025"/></geometry><material name="camera2_link_color"><color rgba="0.1 0.5 0.85 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.035 0.025"/></geometry></collision>
+  </link>
+  <joint name="camera2_joint" type="fixed">
+    <parent link="arm_link"/><child link="camera2_link"/><origin xyz="0.10 0 0.028" rpy="0 0 0"/>
+  </joint>
+  <link name="gripper_link">
+    <inertial><origin xyz="0.012 0 0" rpy="0 0 0"/><mass value="0.08"/><inertia ixx="3.23333333e-05" ixy="0" ixz="0" iyy="1.76666667e-05" iyz="0" izz="4.16666667e-05"/></inertial>
+    <visual><origin xyz="0.012 0 0" rpy="0 0 0"/><geometry><box size="0.045 0.065 0.025"/></geometry><material name="gripper_link_color"><color rgba="0.85 0.46 0.15 1"/></material></visual>
+    <collision><origin xyz="0.012 0 0" rpy="0 0 0"/><geometry><box size="0.045 0.065 0.025"/></geometry></collision>
+  </link>
+  <joint name="gripper_mount_joint" type="fixed">
+    <parent link="arm_link"/><child link="gripper_link"/><origin xyz="0.13 0 0" rpy="0 0 0"/>
+  </joint>
+  <link name="jaw_link">
+    <inertial><origin xyz="0.0275 0 0" rpy="0 0 0"/><mass value="0.025"/><inertia ixx="1.30833333e-06" ixy="0" ixz="0" iyy="7.31041667e-06" iyz="0" izz="6.60208333e-06"/></inertial>
+    <visual><origin xyz="0.0275 0 0" rpy="0 0 0"/><geometry><box size="0.055 0.012 0.022"/></geometry><material name="jaw_link_color"><color rgba="0.9 0.63 0.2 1"/></material></visual>
+    <collision><origin xyz="0.0275 0 0" rpy="0 0 0"/><geometry><box size="0.055 0.012 0.022"/></geometry></collision>
+  </link>
+  <joint name="gripper_joint" type="revolute">
+    <parent link="gripper_link"/><child link="jaw_link"/><origin xyz="0.012 0.028 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.7" effort="0.5" velocity="1"/>
+  </joint>
+  <link name="tray_link">
+    <inertial><origin xyz="0 0 0" rpy="0 0 0"/><mass value="0.1"/><inertia ixx="6.4375e-05" ixy="0" ixz="0" iyy="6.4375e-05" iyz="0" izz="0.000125"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.015"/></geometry><material name="tray_link_color"><color rgba="0.55 0.27 0.68 1"/></material></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><cylinder radius="0.05" length="0.015"/></geometry></collision>
+  </link>
+  <joint name="tray_joint" type="revolute">
+    <parent link="base_link"/><child link="tray_link"/><origin xyz="-0.045 -0.045 0.085" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="3.14159265" effort="1" velocity="1"/>
+  </joint>
+  <link name="camera1_optical_frame"/>
+  <joint name="camera1_optical_joint" type="fixed">
+    <parent link="camera1_link"/><child link="camera1_optical_frame"/><origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
+  </joint>
+  <link name="camera2_optical_frame"/>
+  <joint name="camera2_optical_joint" type="fixed">
+    <parent link="camera2_link"/><child link="camera2_optical_frame"/><origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
+  </joint>
+</robot>

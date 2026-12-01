@@ -1,0 +1,13 @@
+# RL-002: URDF review model V0.1
+
+**REVIEW ONLY — not CAD-derived, not a verified physical twin, not for training or control.**
+
+Firmware baseline: `69d8a3b260bcb953191ac18a38a3f5052d4100d3`. Source: `STM32F4/App/app_runtime.c` MecanumChassis_Init (radius 0.04 m, half wheelbase 0.093 m, half track 0.110 m, gear ratio 1, encoder 440 pulses/wheel revolution); `STM32F4/Config/race_config.h` (lift conversion 800 pulses / 12 mm, nominal field 2.4 m). These are existing software parameters, not new measurements. RACE_BODY_* remains zero pending calibration.
+
+Model has 17 links and 16 joints, 8 movable joints: four continuous wheels, lift prismatic, arm yaw, gripper and tray revolute. Base convention +X forward, +Y left, +Z up. Wheel collision cylinders do NOT reproduce mecanum roller contact or lateral traction. Electronics consolidated visually into the placeholder chassis; not actual mass accounting. Sensor positions and camera1 fixed / camera2 arm-mounted topology are proposals, not confirmed for the two Pi cameras. All other sizes, masses, inertias, joint axes/limits, effort, velocity and sensor extrinsics are schematic assumptions, including single-jaw approximation and base envelope. No motor, sensor, mechanical or safety commands. No linkage/collision clearance acceptance.
+
+Local static validation: XML parse, unique rooted connected tree, positive joint limit values, positive diagonal inertias and triangle inequalities, wheel centers and radii PASS for review file. check_urdf, RViz, MuJoCo import, collision/contact, calibrated mass/inertia, actual CAD and hardware NOT_RUN. No new dependencies installed.
+
+CAD handoff: use a complete SolidWorks Pack and Go archive (SLDASM + referenced SLDPRT/subassemblies), export using https://github.com/ros/solidworks_urdf_exporter or https://github.com/jsk-ros-pkg/solidworks_urdf_exporter2 (extraction on Windows with SolidWorks). Preserve editable CAD; URDF and mesh files are derived. Export per rigid link, define reference frames and joint axes; verify mass, center of mass, inertia, units, movable joints, optical frames, mesh paths, ground clearance and collisions. Confirm actual gripper linkage, camera mounts, motor signs, lift travel and tray motion. Use only verified physical data for MuJoCo MJCF, mecanum contact/actuation, sensors and HRL. No private CAD or large artifacts uploaded without separate approval.
+
+Preview using an existing ROS2 environment: `check_urdf car_rl_review_v0_1.urdf` if available; then robot_state_publisher + joint_state_publisher_gui + RViz2. Fixed Frame base_footprint; RobotModel from robot_description. Do not run a motor bridge. 
