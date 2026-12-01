@@ -1,12 +1,12 @@
-"""Standalone, unloaded servo bench test; never deploy as main.py."""
+"""Standalone SG90 positional servo bench test; never deploy as main.py."""
 
 # MV LCD Rev6: upper SERVO3 header marked P9. H7 Plus P9 is GPIO only.
 # For a bare board with LCD removed, select NATIVE_P7 or NATIVE_P8.
 MODE = "P9_GPIO"
 CENTER_US = 1500
-DELTA_US = 100
+DELTA_US = 500
 PERIOD_US = 20000
-HOLD_MS = 1000
+HOLD_MS = 2000
 CYCLES = 2
 
 
@@ -16,20 +16,21 @@ def run():
 
     if MODE not in ("P9_GPIO", "NATIVE_P7", "NATIVE_P8"):
         raise ValueError("Unknown bench mode")
-    if not (1 <= DELTA_US <= 100 and 1400 <= CENTER_US - DELTA_US and
-            CENTER_US + DELTA_US <= 1600 and 1 <= CYCLES <= 3 and
-            PERIOD_US == 20000 and HOLD_MS == 1000):
+    if not (1 <= DELTA_US <= 500 and 1000 <= CENTER_US - DELTA_US and
+            CENTER_US + DELTA_US <= 2000 and 1 <= CYCLES <= 3 and
+            PERIOD_US == 20000 and HOLD_MS == 2000):
         raise ValueError("Bench pulse or cycle limit exceeded")
-    print("BENCH ONLY: unloaded servo, isolated rated supply, STM32 disconnected")
+    print("BENCH ONLY: unloaded SG90 positional servo, rated supply, STM32 disconnected")
     print("%s: starting in 3 seconds" % MODE)
     time.sleep_ms(3000)
     pin = None
     servo = None
     try:
         if MODE == "P9_GPIO":
-            # No hardware PWM on H7 Plus P9. Timing is approximate.
+            # No supported hardware PWM on H7 Plus P9. Timing is approximate.
             pin = pyb.Pin("P9", pyb.Pin.OUT_PP)
             pin.low()
+            print("GPIO:", pin)
         else:
             servo = pyb.Servo(1 if MODE == "NATIVE_P7" else 2)
 
@@ -43,7 +44,7 @@ def run():
                 for _ in range(HOLD_MS * 1000 // PERIOD_US):
                     pin.high()
                     try:
-                        time.sleep_us(pulse)
+                        pyb.udelay(pulse)
                     finally:
                         pin.low()
                     time.sleep_us(PERIOD_US - pulse)

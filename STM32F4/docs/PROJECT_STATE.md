@@ -1,6 +1,6 @@
 # GongChuangSai 项目状态
 
-2026-12-01：独立 [OpenMV 俯仰舵机台架测试](../../algorithm/openmv/tests/servo_test.py)，实物MV LCD Rev6 上方SERVO3为P9，H7 Plus默认改为P9软件PWM空载台架测试；P7/P8裸板模式保留。主机语法、450个模拟GPIO脉冲及原生模式模拟序列PASS；板端/LCD共存NOT_RUN。未接入比赛状态机。
+2026-12-01：独立 [OpenMV 俯仰舵机台架测试](../../algorithm/openmv/tests/servo_test.py)，实物MV LCD Rev6 上方SERVO3为P9，H7 Plus默认P9软件PWM空载SG90测试（1000–2000µs，每位置2s；用户报告此前小幅测试不动）；P7/P8裸板模式保留。主机语法、900个模拟GPIO脉冲及原生模式模拟序列PASS；板端/LCD共存NOT_RUN。未接入比赛状态机。
 
 **现行部署入口（2026-12-01）：** [openmv_all](../../algorithm/openmv/openmv_all/) 四文件，与 STM32 同 SHA；旧 redownload 三文件不参与比赛。现场只填[最小标定表](CAR_LINUX_CALIBRATION.md)，其他数据沿用或由软件组推导。
 

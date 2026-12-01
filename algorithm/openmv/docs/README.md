@@ -12,6 +12,6 @@
 [最小标定](../../../STM32F4/docs/CAR_LINUX_CALIBRATION.md) · [V4协议](CAR_LINUX_V4_PROTOCOL.md) · [联合测试](../../../STM32F4/docs/CAR_LINUX_JOINT_TEST.md)
 
 ## 独立俯仰舵机测试（非比赛入口）
-实物照片为 MV LCD Rev6，上方 SERVO3 丝印 P9/+5V/GND；H7 Plus 的 P9 仅GPIO，不能用 pyb.Servo(3)。[servo_test.py](../tests/servo_test.py) 默认 MODE=P9_GPIO，软件模拟约50Hz，1400/1500/1600µs 两轮，结束拉低。仅台架空载；不运行 LCD/摄像头/UART，不能据此证明实时共存。备选 NATIVE_P7/NATIVE_P8 仅裸板、断电拆LCD后使用。
-断电检查 P9 与信号脚连通、没有其他输出驱动或按键短接；不按扩展板按键。断开 STM32 四线插头和车体动力。用独立符合舵机额定电压电流的稳压电源供舵机，信号P9、地共接；独立电源正极不接扩展板5V/USB/3.3V，需分离舵机供电线，避免电源互相反灌。板载5V供电能力未核实，不直接整插通电。确认舵机支持3.3V信号和上述脉宽。IDE手动运行，不保存为main.py；卡死、异响、发热立即断电。
-主机语法、450个模拟GPIO脉冲及P7/P8模拟指令序列PASS，板端脉宽/转动/LCD并行NOT_RUN。软件PWM可能受USB/中断/图像处理影响，不接正式状态机。参考[H7 Plus引脚表](https://docs.openmv.io/dev/openmvcam/quickref/openmv-cam-h7-plus.html)。
+实物照片为 MV LCD Rev6，上方 SERVO3 丝印 P9/+5V/GND；H7 Plus 的 P9 仅GPIO，不能用 pyb.Servo(3)。[servo_test.py](../tests/servo_test.py) 默认 MODE=P9_GPIO，软件模拟约50Hz，SG90普通位置舵机1000/1500/2000µs 两轮（每位置2秒），结束拉低。仅台架空载；不运行 LCD/摄像头/UART，不能据此证明实时共存。备选 NATIVE_P7/NATIVE_P8 仅裸板、断电拆LCD后使用。
+断电检查 P9 与信号脚连通、没有其他输出驱动或按键短接；不按扩展板按键。断开 STM32 四线插头和车体动力。用独立符合舵机额定电压电流的稳压电源供舵机，信号P9、地共接；独立电源正极不接扩展板5V/USB/3.3V，需分离舵机供电线，避免电源互相反灌。板载5V供电能力未核实，不直接整插通电。SG90标称4.8V，使用合适的独立稳压电源；确认具体舵机支持3.3V信号和1000–2000µs，拆下舵盘/连杆负载；未知行程或连续旋转型不要执行此位置测试。若不动，先检查供电、共地、P9实测脉冲和舵机本体，不再扩大脉宽。IDE手动运行，不保存为main.py；卡死、异响、发热立即断电。
+主机语法、900个模拟GPIO脉冲及P7/P8模拟指令序列PASS，板端脉宽/转动/LCD并行NOT_RUN。软件PWM可能受USB/中断/图像处理影响，不接正式状态机。参考[H7 Plus引脚表](https://docs.openmv.io/dev/openmvcam/quickref/openmv-cam-h7-plus.html)。
