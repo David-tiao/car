@@ -31,6 +31,7 @@
     target.before(wrapper);
     wrapper.append(summary, body);
     body.append(target);
+    return wrapper;
   }
   function reveal(target) {
     if (!target) return;
@@ -54,7 +55,8 @@
       if (links && rl) links.append(rl);
       help(q('.car-mode-caption', nav), '当前运行模式与数据来源');
     }
-    help(q('.release-banner'), '版本与场地规划说明');
+    const version = help(q('.release-banner'), '版本与场地规划说明');
+    if (version && nav) (q('.car-mode-title', nav) || nav).append(version);
     help(q('.map-panel .panel-heading > div > p'), '地图交互规则');
     // Existing static explanations: preserve the actual text and links.
     for (const p of all('.settings-view-head > p, .settings-directory > .directory-description, .settings-view .microcopy, .settings-view .field-note, .directory-footer, .ros-dashboard > p.ros-muted, .camera-note, .ops-callout, .ops-micro, .ops-keycard > p, #carV4QrLab > p:first-of-type, #carTestMissionReplay > p:first-of-type')) {
@@ -87,16 +89,79 @@
     for (const [id, label] of [
       ['carTestPanel','TEST · 通信与诊断'],
       ['carTestMissionReplay','TEST · 比赛任务回放'],
-      ['carV4QrLab','TEST · V4 二维码协议'],
-      ['carTestStm32Workbench','TEST · STM32 状态机实验']
+      ['carV4QrLab','TEST · V4 二维码协议']
     ]) fold(document.getElementById(id), label);
-    // Keep keyboard activation, speed tuning, status, stop and fault warnings visible.
+    // Desktop workbench: visual surfaces on the left, data and controls on the right.
+    // Move existing nodes only. Never duplicate controls or change command handlers.
+    const dashboard = q('main.dashboard');
+    const workspace = node('div', 'compact-workspace');
+    const visual = node('section', 'compact-visual');
+    visual.setAttribute('aria-label', '图像与场地');
+    const data = node('section', 'compact-data');
+    data.setAttribute('aria-label', '状态、操作与数据');
+    map.before(workspace);
+    workspace.append(visual, data);
+    visual.append(map);
+    if (dashboard) data.append(dashboard);
+    for (const id of ['rosPanel', 'cameraDashboard']) {
+      const panel = document.getElementById(id);
+      if (panel) { panel.open = false; visual.append(panel); }
+    }
+    // Move test and keyboard slots out of the map's original grid.
+    for (const id of ['fieldKeyboardSlot', 'fieldWorkbenchSlot']) {
+      const slot = document.getElementById(id);
+      if (slot) {
+        slot.parentElement.classList.remove('has-keyboard', 'has-workbench');
+        data.prepend(slot);
+      }
+    }
+    const test = q('#carTestStm32Workbench');
+    if (test) {
+      if (!test.closest('#fieldWorkbenchSlot')) data.prepend(test);
+      help(q('.cfsm-heading > p', test), 'STM32 模拟实验说明');
+      help(q('.cfsm-notice', test), '双引擎数据来源');
+      fold(q('.cfsm-fields', test), '二维码、出发区与故障参数');
+      fold(q('.cfsm-log', test), '事件与回执日志');
+      // Controls including stop/reset and active fault status remain outside any fold.
+    }
+    for (const id of ['carTestPanel','carTestMissionReplay','carV4QrLab']) {
+      const panel = document.getElementById(id);
+      if (panel) data.append(panel.closest('.compact-fold') || panel);
+    }
     const keyboard = q('#carKeyboardMapping');
     if (keyboard) {
-      help(q('.keyboard-notice', keyboard), '键盘使用说明');
-      fold(q('.keyboard-metrics', keyboard), '详细反馈指标');
-      fold(q('.keyboard-graph', keyboard), '速度曲线');
+      if (!keyboard.closest('#fieldKeyboardSlot')) data.prepend(keyboard);
+      const heading = q('.keyboard-heading', keyboard);
+      const intro = help(q('.keyboard-heading > p', keyboard), '键盘映射与 MOCK 边界');
+      if (intro && heading) heading.append(intro);
+      const usage = help(q('.keyboard-notice', keyboard), '键盘使用说明');
+      if (usage && heading) heading.append(usage);
+      // Show the key controls, safety state and primary feedback without scrolling.
+      const controls = q('.keyboard-actions', keyboard);
+      const grid = q('.keyboard-keygrid', keyboard);
+      if (controls && grid) grid.before(controls);
+      const stats = q('.keyboard-metrics', keyboard);
+      if (stats) {
+        const advanced = node('div', 'keyboard-metrics compact-extra-metrics');
+        for (const card of all('.keyboard-metric', stats)) {
+          if (!['desired','ros_observed','ros_delta','ros_latency'].includes(card.dataset.metric)) advanced.append(card);
+        }
+        stats.after(advanced);
+        fold(advanced, '实车反馈与扩展指标');
+      }
+      const graph = q('.keyboard-graph', keyboard);
+      if (graph) { visual.append(graph); fold(graph, '速度与误差曲线'); }
+      const twin = q('.keyboard-twin-panel', keyboard);
+      if (twin) help(q('.keyboard-note', twin), 'MOCK 位姿积分说明');
+      const mechanism = q('#carKeyboardMechanismPreview', keyboard);
+      if (mechanism) {
+        const figure = q('.keyboard-mechanism-figure', mechanism);
+        if (figure) { visual.append(figure); fold(figure, '机构俯视 / 侧视图 · MOCK'); }
+        // Preserve all sliders, presets, shortcut state and reset in a separate disclosure.
+        fold(mechanism, '机构模拟控制 · MOCK');
+      }
       fold(q('.keyboard-pipeline', keyboard), '通信链路详情');
+      help(q('.keyboard-note', keyboard), '实测反馈与预览的区别');
     }
     // Existing quick links and ROS2 settings button must open the folded directory.
     document.addEventListener('click', event => {

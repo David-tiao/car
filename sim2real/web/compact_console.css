@@ -48,3 +48,66 @@ body.compact-console{background:#0b1019;color:#e8eef7;letter-spacing:0}
 .compact-console .ops-summary,.compact-console #cameraDashboard>summary,.compact-console #rosPanel>summary{padding:10px!important}
 .compact-console .ops-summary .ops-kicker,.compact-console .ops-summary small,.compact-console .ros-summary-sub{font-size:11px}
 @media(max-width:700px){.compact-console .app-shell{padding-inline:10px}.compact-console #carModeSwitch .car-mode-links{grid-template-columns:repeat(2,minmax(0,1fr))}.compact-console .metric-row{grid-template-columns:repeat(2,minmax(0,1fr))}.compact-console .topbar-right{font-size:11px}.compact-console .compact-fold>.sidebar{display:block}}
+
+/* V2: two-column workspace, not a stack of full-width cards. The default
+   desktop view targets <=2 viewport heights at 1440x900 / 1366x768;
+   expanded panels may naturally scroll. No clipped or fixed-height controls. */
+.compact-console .compact-workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start;margin:8px 0}
+.compact-console .compact-visual,.compact-console .compact-data{display:flex;flex-direction:column;min-width:0;gap:7px}
+.compact-console .compact-visual>.field-hero-panel{margin:0;padding:10px}
+.compact-console .compact-visual .field-stage-layout{display:block}
+.compact-console .compact-visual .map-stage{margin-top:8px;padding:5px}
+.compact-console .compact-visual .map-frame{max-width:min(100%,57vh,620px)}
+.compact-console .compact-visual .map-actions{margin-top:8px;gap:5px}
+.compact-console .compact-visual .map-toolbar{gap:4px;padding:3px}
+.compact-console .compact-visual .map-actions .btn,.compact-console .compact-visual .map-toolbar .tool{min-height:30px;padding:5px 8px;font-size:11px}
+.compact-console .compact-visual .map-ruler-top{font-size:10px;white-space:normal;overflow-wrap:anywhere}
+.compact-console .compact-visual .panel-heading{gap:7px}
+.compact-console .compact-data>.dashboard{padding:0;display:flex;flex-direction:column;gap:7px}
+.compact-console .compact-data .maincol{gap:7px}
+.compact-console .compact-data .metric-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.compact-console .compact-data .metric{padding:7px 10px}
+.compact-console .compact-data .metric strong{font-size:18px}
+.compact-console .compact-data .compact-fold,.compact-console .compact-visual .compact-fold{margin:0}
+.compact-console .compact-fold-title{padding:7px 11px}
+.compact-console .compact-help{margin:1px 4px}
+.compact-console .compact-help>summary{width:22px;height:22px}
+.compact-console #carModeSwitch .car-mode-title{margin-bottom:5px}
+.compact-console #carModeSwitch .car-mode-title .compact-help{margin:0}
+.compact-console #carModeSwitch>p{font-size:11px!important;margin:4px 0!important}
+.compact-console .compact-visual #rosPanel,.compact-console .compact-visual #cameraDashboard{margin:0;padding:9px 12px}
+.compact-console .compact-visual #rosPanel>summary,.compact-console .compact-visual #cameraDashboard>summary{padding:3px!important}
+.compact-console .compact-visual .ros-summary-sub,.compact-console .compact-visual #cameraDashboard>summary p{font-size:11px}
+.compact-console .compact-visual .keyboard-graph,.compact-console .compact-visual .keyboard-mechanism-figure{margin:0;border:0;box-shadow:none}
+.compact-console .compact-visual .keyboard-graph canvas{height:175px}
+.compact-console .compact-data #carKeyboardMapping,.compact-console .compact-data #carTestStm32Workbench{margin:0!important;padding:11px;background:#111a27;border:1px solid #263449;border-radius:11px;box-shadow:none}
+.compact-console .compact-data .keyboard-heading,.compact-console .compact-data .cfsm-heading{padding-bottom:7px;margin-bottom:7px}
+.compact-console .compact-data .keyboard-heading h2,.compact-console .compact-data .cfsm-heading h2{font-size:16px;margin:2px 0}
+.compact-console .compact-data .keyboard-eyebrow,.compact-console .compact-data .cfsm-eyebrow{font-size:10px;letter-spacing:.06em}
+.compact-console .compact-data .keyboard-focus-button,.compact-console .compact-data .keyboard-signal-chip{min-height:29px;margin:4px 4px 0 0;padding:4px 8px;font-size:11px}
+.compact-console .compact-data .keyboard-route-switch,.compact-console .compact-data .cfsm-toggle{margin:6px 0;gap:5px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.compact-console .compact-data .keyboard-route-switch button,.compact-console .compact-data .cfsm-toggle button{min-height:32px;padding:6px;font-size:11px}
+.compact-console .compact-data .keyboard-route-notice,.compact-console .compact-data .keyboard-state,.compact-console .compact-data .keyboard-link-health,.compact-console .compact-data .keyboard-input-capture,.compact-console .compact-data .keyboard-caution,.compact-console .compact-data .cfsm-map-status,.compact-console .compact-data .cfsm-native-route-warning{margin:4px 0;padding:5px 8px;font-size:11px;line-height:1.45;box-shadow:none}
+.compact-console .compact-data .keyboard-keygrid{margin:6px 0;gap:5px}
+.compact-console .compact-data .keyboard-key{min-height:34px;font-size:12px;border-radius:7px}
+.compact-console .compact-data .keyboard-tuning{gap:6px;margin:6px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.compact-console .compact-data .keyboard-tune{padding:5px 7px;font-size:11px}
+.compact-console .compact-data .keyboard-actions,.compact-console .compact-data .cfsm-controls{margin:6px 0;gap:5px;flex-wrap:wrap;flex-direction:row}
+.compact-console .compact-data .keyboard-actions button,.compact-console .compact-data .cfsm-controls button{min-height:32px;padding:5px 8px;font-size:11px}
+.compact-console .compact-data .keyboard-actions .keyboard-stop{font-weight:800;border-color:#d48b99}
+.compact-console .compact-data .keyboard-twin-panel{padding:7px;margin:6px 0;background:#161b2b;box-shadow:none}
+.compact-console .compact-data .keyboard-twin-panel h3{font-size:12px;margin:2px 0}
+.compact-console .compact-data .keyboard-twin-toolbar button{font-size:11px;padding:4px 8px}
+.compact-console .compact-data .keyboard-twin-status,.compact-console .compact-data .keyboard-twin-stats{font-size:11px;padding:4px 6px;line-height:1.4;margin:3px 0}
+.compact-console .compact-data .keyboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:5px 0}
+.compact-console .compact-data .keyboard-metric{min-height:0;padding:6px 8px;line-height:1.35;box-shadow:none}
+.compact-console .compact-data .keyboard-metric span{font-size:10px;line-height:1.35;margin:0 0 3px}
+.compact-console .compact-data .keyboard-metric strong{font-size:12px;line-height:1.35}
+.compact-console .compact-data .keyboard-mechanism-panel{padding:9px;margin:0;border:0;box-shadow:none}
+.compact-console .compact-data .cfsm-output{padding:7px;gap:3px}
+.compact-console .compact-data .cfsm-fields{padding:8px;gap:6px;margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.compact-console .compact-data .cfsm-status{font-size:14px}
+.compact-console .compact-data .cfsm-log{margin:0}
+.compact-console [hidden]{display:none!important}
+@media(max-width:900px){.compact-console .compact-workspace{grid-template-columns:1fr}.compact-console .compact-visual .map-frame{max-width:min(100%,640px)}}
+@media(max-width:450px){.compact-console .compact-data .keyboard-tuning,.compact-console .compact-data .cfsm-fields{grid-template-columns:1fr}.compact-console .compact-data .keyboard-route-switch,.compact-console .compact-data .cfsm-toggle{grid-template-columns:1fr}}
