@@ -21,7 +21,7 @@
       const enabled = preferred && !reduce.matches;
       body.classList.toggle("cs-motion", enabled);
       body.classList.toggle("cs-motion-off", !enabled);
-      button.textContent = reduce.matches ? "动效 · 系统已减少" : enabled ? "动效 V2 · 开" : "动效 V2 · 关";
+      button.textContent = reduce.matches ? "动效 · 系统已减少" : enabled ? "工程动效 · 开" : "工程动效 · 关";
       button.setAttribute("aria-pressed", String(enabled));
       button.disabled = reduce.matches;
       button.title = "仅界面视觉效果，不影响实验、控制和安全状态";

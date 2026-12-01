@@ -367,7 +367,16 @@
       `旋转 ${done.toFixed(0)}/${state.rotorAngle}° · ${state.rotorRate}°/s`;
     $('turnSummary').textContent=`物料间隔 120° · 每次转 ${state.rotorAngle}° · ${state.rotorRate}°/s（${(360/state.rotorRate).toFixed(1)}s/圈）· 停顿 ${state.rotorDwell.toFixed(1)}s`;
   }
-  function paintRobot(point=state.start,heading=0){const layer=$('robotLayer');empty(layer);
+  function paintEngineeringProgress(){
+    const panel=$('cs-sim-progress');if(!panel)return;
+    const sim=state.sim;
+    const progress=window.CarWebMode?.mode==='sim'&&state.runSource==='simulation'&&state.plan?.ok&&sim?window.CarStudioViz?.plannedProgress(state.plan.legs,sim.legIndex,sim.legDistance):null;
+    panel.hidden=!progress;if(!progress)return;
+    $('cs-route-bar').value=progress.ratio;
+    const text=progress.done.toFixed(2)+' / '+progress.total.toFixed(2)+' m';
+    if($('cs-route-distance').textContent!==text)$('cs-route-distance').textContent=text;
+  }
+  function paintRobot(point=state.start,heading=0){paintEngineeringProgress();const layer=$('robotLayer');empty(layer);
     // /keyboard has its OWN ROS2-driven purple MOCK robot overlay. The
     // competition simulator's teal robot was being re-painted back at the
     // start independently of ROS2, misleading users into thinking keyboard

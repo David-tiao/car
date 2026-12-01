@@ -7,8 +7,8 @@
   <link rel="stylesheet" href="rl_studio.css?v=1">
   <link rel="stylesheet" href="studio_theme.css?v=1">
 <link rel="stylesheet" href="studio_motion.css?v=1">
-<link rel="stylesheet" href="studio_motion_effects.css?v=2">
-<link rel="stylesheet" href="studio_creative.css?v=1">
+<link rel="stylesheet" href="studio_motion_effects.css?v=3">
+<script src="studio_engineering.js?v=1"></script>
 </head>
 <body>
   <main class="studio">
@@ -43,8 +43,8 @@
         <button id="reset" type="button" class="secondary" disabled>重置</button>
       </div>
       <div class="view-grid">
-        <article class="view"><header><span class="dot classic"></span><strong>传统控制</strong><span id="a-outcome" class="muted">未加载</span></header><canvas id="traditional" width="400" height="400" aria-label="传统控制轨迹"></canvas></article>
-        <article class="view"><header><span class="dot ppo"></span><strong>PPO 策略</strong><span id="b-outcome" class="muted">未加载</span></header><canvas id="ppo" width="400" height="400" aria-label="PPO 轨迹"></canvas></article>
+        <article class="view"><header><span class="dot classic"></span><strong>传统控制</strong><span id="a-outcome" class="muted">未加载</span></header><canvas id="traditional" width="400" height="400" aria-label="传统控制轨迹"></canvas><div class="cs-replay-readout"><span id="a-motion-distance">距目标 — · 已行 —</span><progress id="a-motion-progress" max="1" value="0" aria-label="当前回合步数进度"></progress></div></article>
+        <article class="view"><header><span class="dot ppo"></span><strong>PPO 策略</strong><span id="b-outcome" class="muted">未加载</span></header><canvas id="ppo" width="400" height="400" aria-label="PPO 轨迹"></canvas><div class="cs-replay-readout"><span id="b-motion-distance">距目标 — · 已行 —</span><progress id="b-motion-progress" max="1" value="0" aria-label="当前回合步数进度"></progress></div></article>
       </div>
       <div class="control-row timeline"><button id="play" type="button" class="primary" disabled>播放</button><label for="progress" class="sr-only">仿真时间进度</label><input id="progress" type="range" min="0" max="0" value="0" disabled><output id="frame" aria-live="off">等待实验</output></div>
     </section>
@@ -52,9 +52,8 @@
     <details class="surface fold standalone"><summary>实验条件与规则 <span>环境 / 公平性 / 局限</span></summary><div class="fold-body"><dl class="rules"><dt>观测</dt><dd>目标车体系相对位置与航向的四维观测；两种策略一致。</dd><dt>动作</dt><dd>归一化三维动作，仿真平移速度范数上限 0.2 m/s、角速度上限 0.5 rad/s。</dd><dt>初始状态</dt><dd>同种子配对，中心起点，随机航向，目标距起点 0.5 m。</dd><dt>终止</dt><dd>到达 0.05 m 容差、越界或最多 200 步；全回合平均步数包含失败。</dd><dt>数据边界</dt><dd>SIM_SMOKE，不是 CAD/物理仿真、整车 HRL 或实车证据。</dd></dl></div></details>
     <footer>Car RL Studio · 本地离线实验 · 无硬件控制</footer>
   </main>
-  <script src="rl_compare.js?v=3"></script>
+  <script src="rl_compare.js?v=4"></script>
   <script defer src="studio_shell.js?v=2"></script>
-<script defer src="studio_motion.js?v=2"></script>
-<script defer src="studio_creative.js?v=1"></script>
+<script defer src="studio_motion.js?v=3"></script>
 </body>
 </html>

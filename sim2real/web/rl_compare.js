@@ -40,7 +40,7 @@ let report=null, data=null, timer=null, generation=0;
 const metrics=["成功率 (%)","成功次数","越界次数","超时次数","平均步数","成功回合平均步数","平均累计奖励"];
 const colors=["#63b3ff","#58e6c9"];
 function pause(){clearInterval(timer);timer=null;$("play").textContent="播放";}
-function clear(){pause();report=data=null;for(const p of ["a","b"]){for(const k of ["rate","steps","reward"])$(p+"-"+k).textContent="—";$(p+"-outcome").textContent="未加载";} $("reset").disabled=true;$("summary").replaceChildren();$("seed").replaceChildren();$("meta").textContent="";$("frame").textContent="等待实验";$("progress").value=0;for(const id of ["seed","progress","play"])$(id).disabled=true;for(const id of ["traditional","ppo"]) {const c=$(id);draw(c,null,"#7890a8",0);} }
+function clear(){pause();report=data=null;for(const p of ["a","b"]){for(const k of ["rate","steps","reward"])$(p+"-"+k).textContent="—";$(p+"-outcome").textContent="未加载";$(p+"-motion-distance").textContent="距目标 — · 已行 —";$(p+"-motion-progress").value=0;} $("reset").disabled=true;$("summary").replaceChildren();$("seed").replaceChildren();$("meta").textContent="";$("frame").textContent="等待实验";$("progress").value=0;for(const id of ["seed","progress","play"])$(id).disabled=true;for(const id of ["traditional","ppo"]) {const c=$(id);draw(c,null,"#7890a8",0);} }
 function draw(canvas,episode,color,step){
  const ctx=canvas.getContext("2d"), w=canvas.width,h=canvas.height,m=28,k=(w-2*m)/2.4;
  ctx.clearRect(0,0,w,h);ctx.fillStyle="#0a1726";ctx.fillRect(0,0,w,h);
@@ -60,6 +60,7 @@ function render(){
  if(!data)return;const [a,b]=pair(),step=Number($("progress").value);
  draw($("traditional"),a,colors[0],step);draw($("ppo"),b,colors[1],step);
  const label={success:"成功",outside:"越界",timeout:"超时"};
+ for(const [key,e] of [["a",a],["b",b]]){const m=data.trace?window.CarStudioViz?.replay(e,step):null;$(key+"-motion-distance").textContent=m?"距目标 "+m.remaining.toFixed(3)+" m · 已行 "+m.traveled.toFixed(3)+" m":"距目标 — · 已行 —";$(key+"-motion-progress").value=m?.ratio||0;}
  for(const [key,e] of [["a",a],["b",b]])$(key+"-outcome").textContent=!data.trace?"无轨迹":step>=e.steps?label[e.outcome]:"运行中";
  $("frame").textContent=data.trace?(step*report.dt_s).toFixed(1)+" / "+(Number($("progress").max)*report.dt_s).toFixed(1)+" s":"仅统计";
 }
