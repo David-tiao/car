@@ -10,13 +10,18 @@ import os
 import sys
 import time
 
+BUILD_ID = 'CL-H7P-OMV5-R2'
+
 
 def _add_project_directory():
     # IDE 直接执行脚本时可能不提供 __file__，板内同级模块仍需可导入。
     filename = globals().get('__file__') or ''
-    folders = ['.', '/flash', '/sd', '/', 'openmv_all', 'openmv', '/sd/openmv', '/flash/openmv']
+    # Prefer the entry file's directory; IDE execution may only have <stdin>.
     if '/' in filename:
-        folders.insert(0, filename.rsplit('/', 1)[0] or '/')
+        folders = [filename.rsplit('/', 1)[0] or '/']
+    else:
+        folders = ['.', '/flash', '/sd', '/', 'openmv_all', 'openmv',
+                   '/sd/openmv', '/flash/openmv']
     for directory in folders:
         try:
             os.stat(directory + '/tools.py')
@@ -25,11 +30,22 @@ def _add_project_directory():
         except OSError:
             continue
         sys.path.insert(0, directory)
-        return
+        return directory
+    raise RuntimeError('Deploy main.py, config.py, serial.py and tools.py together')
 
 
-_add_project_directory()
+PROJECT_DIR = _add_project_directory()
 import config as C
+import serial as serial_module
+import tools as vision_tools
+
+print('CAR-LINUX', BUILD_ID, 'dir:', PROJECT_DIR)
+for module in (C, serial_module, vision_tools):
+    print('MODULE', module.__name__, getattr(module, '__file__', '?'),
+          getattr(module, 'BUILD_ID', 'OLD'))
+    if getattr(module, 'BUILD_ID', None) != BUILD_ID:
+        raise RuntimeError('Mixed OpenMV files: sync all four and reset the board')
+
 from serial import SerialLink, V4Link
 from tools import Camera, MaterialDetector, Mission, Panel, SourceStation, StablePoint, StationVision, near
 
@@ -637,13 +653,22 @@ class ElectricalApp:
 
 def run():
     if C.UART_PROTOCOL == 'V4':
-        link, app_type = V4Link(), ElectricalApp
+        link_type, app_type = V4Link, ElectricalApp
     elif C.UART_PROTOCOL == 'V5':
-        link, app_type = SerialLink(), App
+        link_type, app_type = SerialLink, App
     else:
         raise ValueError('UART_PROTOCOL must be V4 or V5')
+    print('FIRMWARE', os.uname())
     camera = Camera()
-    app = app_type(link, Panel())
+    camera.check()
+    print('CSI/PIXEL PASS')
+    panel = Panel()
+    panel.check()
+    print('LCD PASS' if C.LCD_ENABLED else 'LCD DISABLED')
+    gc.collect()
+    # Do not open UART or send READY before all startup checks pass.
+    app = app_type(link_type(), panel)
+    print('APP RUN', C.UART_PROTOCOL)
     frames = 0
     while True:
         app.commands(time.ticks_ms())
