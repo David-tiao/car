@@ -1,5 +1,7 @@
 # 第五阶段 B：STM32F4 × OpenMV V4 扫码会话与 TEST 网页状态机实验
 
+> 历史网页实验记录，不用于当前 Car-linux 部署或正式验收。现行主机测试从仓库根执行 `python3 algorithm/openmv/tests/__init__.py`；[部署说明](README.md)。下文旧路径和测试命令仅作历史参考。
+
 ## 目标 / 边界
 
 这次解决的是 **STM32 仓库历史版与已同步的 OpenMV V4 之间的 QR session / ACK 兼容问题**。

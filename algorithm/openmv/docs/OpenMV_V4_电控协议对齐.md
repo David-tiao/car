@@ -1,5 +1,7 @@
 # OpenMV H7 Plus → STM32F4 电控 V4 对齐（第五阶段，第一批）
 
+> 历史同步阶段记录，以下三文件部署及 V4/V5 区分仅描述当时版本。Car-linux 当前**只采用 [openmv_all](../openmv_all/) 四文件**，不使用旧目录；现行[部署说明](README.md)与[协议](CAR_LINUX_V4_PROTOCOL.md)。
+
 ## 上游基线（不可混用）
 
 - 电控仓库：`Wangdachang888/GongChuangSai`

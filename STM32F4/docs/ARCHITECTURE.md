@@ -1,5 +1,7 @@
 # GongChuangSai 软件架构
 
+Car-linux 正式视觉端仅使用 [algorithm/openmv/openmv_all](../../algorithm/openmv/openmv_all/) 四文件；旧 redownload 目录不参与部署。
+
 ## Car-linux 校赛最小执行器
 
 单键松手启动选区 → 外围QR路点与有限扫码搜索 → 原料区 → 两批抓/放/取/同色码垛 → 原启停区。RaceFsm保持初始里程计坐标并检查外包络；app_race拥有导航、相机姿态、OpenMV观测及PickFsm调度的唯一控制权。先车槽前置确认、场地视觉对位、机械动作（原料合爪前再次确认静止目标）、场地后置确认、车槽后置确认，再推进任务表及计数。所有观测关联QR会话与请求ID。未标定不发车；没有实机验收证据。

@@ -1,5 +1,7 @@
 # USART3 与 OpenMV 协议
 
+> 本页保留早期兼容接口记录。Car-linux 当前正式协议及心跳/会话确认以 [V4三类协议](../../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md) 为准，配套 [openmv_all](../../algorithm/openmv/openmv_all/) 四文件。
+
 ## 所有权与执行上下文
 
 USART3 的 HAL 回调唯一位于 `Hardware/bsp_uart_router.c`。比赛模式转发到

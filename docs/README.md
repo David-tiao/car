@@ -1,5 +1,8 @@
 # 工创智能搬运小车 · 项目技术文档总入口
 
+## Car-linux 当前入口（优先阅读）
+[STM32F4](../STM32F4/README.md) · [唯一正式 OpenMV 四文件](../algorithm/openmv/openmv_all/) · [部署](../algorithm/openmv/docs/README.md) · [最小标定](../STM32F4/docs/CAR_LINUX_CALIBRATION.md) · [联合测试](../STM32F4/docs/CAR_LINUX_JOINT_TEST.md) · [现行 V4 协议](../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md)。下文是原整仓历史资料，不作为本分支部署指引。
+
 > 文档快照：2026-11-22（Asia/Singapore）。对照仓库 `David-tiao/car`、`main@1a7a696b7609585b94618f1284fd5c3120300039`。这一 SHA 是**记录时的审计基线**，不是永久最新版本。全部条目以同一基线的源码、测试、Git 提交和模块文档为依据；没有现场证据的事项不标记“实机通过”。
 
 ## 建议阅读顺序
@@ -37,7 +40,7 @@
 ## 与已有模块文档的关系
 
 - STM32 源码与历史状态：[架构](../STM32F4/docs/ARCHITECTURE.md)、[实机验收表](../STM32F4/docs/HARDWARE_VERIFICATION.md)、[工程状态（有历史分支信息）](../STM32F4/docs/PROJECT_STATE.md)。
-- OpenMV：[视觉算法与运行流程](../algorithm/openmv/docs/OpenMV_视觉算法与运行流程.md)、[V4 联调](../algorithm/openmv/docs/OpenMV_V4_电控协议对齐.md)、[上板说明](../algorithm/openmv/docs/README.md)。
+- OpenMV：[视觉算法与运行流程](../algorithm/openmv/docs/OpenMV_视觉算法与运行流程.md)、[现行 V4 联调](../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md)、[上板说明](../algorithm/openmv/docs/README.md)。
 - ROS2：[道路规划](../algorithm/car_ws/src/car_rule_mission/README.md)、[离线执行](../algorithm/car_ws/src/car_rule_mission/OFFLINE_MISSION_EXECUTION.md)、[地图 V6 核对](../algorithm/car_ws/maps/competition_v1/v6_static_preview/README_静态场地地图核对版.md)。
 - 网页：[四模式](../sim2real/FOUR_MODES.md)、[键盘](../sim2real/KEYBOARD_MAPPING_ROS2.md)、[TEST](../sim2real/TEST_SUITE.md)、[映射集历史故障模型](../sim2real/KEYBOARD_OFFLINE_TWIN_QA.md)。
 - 总协议：[`通信协议.md`](../通信协议.md)（其中少数“当前版本/文件位置”是旧快照，应按本文和现行 `config.py` 复核）。

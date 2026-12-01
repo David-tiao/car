@@ -1,5 +1,7 @@
 # OpenMV H7 Plus 智能搬运视觉系统
 
+> 本文是早期算法说明，当前 Car-linux 状态机与部署以 [openmv_all](../openmv_all/) 四文件和 [V4协议](CAR_LINUX_V4_PROTOCOL.md) 为准。
+
 小车到达转盘时，OpenMV 要判断**当前该抓哪种颜色，以及这件物料是否已经停在夹爪前**。到达粗加工区或暂存区后，相机再寻找指定数字环或同色底座。 OpenMV 从二维码生成两批任务，用相机找到当前目标，再通过串口把目标中心发给 STM32F4。底盘移动、机械手抓放由 STM32 执行，OpenMV 收到动作完成回执后才推进任务并更新屏幕计数。
 
 **当前联调范围**　随项目提供的 V5 主控程序执行到第一批三件抓取完成。此时相机显示 `WAIT`、`PICK 3 PUT 0`，符合当前程序逻辑。第 4–25 步的视觉处理已写在 OpenMV 端，继续运行需要主控发送对应的到站和动作回执。
@@ -69,8 +71,8 @@ flowchart TD
 | 文件 | 建议先看 | 负责的工作 |
 |---|---|---|
 | `openmv/main.py` | `run()`、`App.commands()`、`App.frame()` | 主循环、当前状态、选择识别工位、处理主控回执 |
-| `openmv/tools.py` | `Mission`、`SourceStation`、`StationVision` | 从任务码生成步骤，调用转盘、物料和数字环识别对象；`Camera` 与 `Panel` 管理相机和显示 |
+| `openmv_all/tools.py` | `Mission`、`SourceStation`、`StationVision` | 从任务码生成步骤，调用转盘、物料和数字环识别对象；`Camera` 与 `Panel` 管理相机和显示 |
 | `openmv/config.py` | `MATERIAL_THRESHOLDS`、`PICK_TARGET_X/Y`、`COVERED_WINDOWS` | 现场颜色阈值、夹取像素、遮号环位窗口，以及串口与超时参数 |
-| `openmv/serial.py` | `SerialLink.poll()`、`SerialLink.send()` | 接收和拼接串口帧、解析命令、发送识别结果 |
+| `openmv_all/serial.py` | `SerialLink.poll()`、`SerialLink.send()` | 接收和拼接串口帧、解析命令、发送识别结果 |
 
 当前验证覆盖电脑端任务规划、模拟串口握手和合成数字环图像。实车识别距离、颜色误判率、夹爪像素偏差和遮号工位的停车重复性仍需用本队相机及赛场物料测量。
