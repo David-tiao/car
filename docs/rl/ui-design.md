@@ -15,3 +15,13 @@ Shared `sim2real/web/studio_theme.css` and `studio_shell.js` for /sim, /test, /r
 Default desktop target: primary map, current state, and controls within one viewport where practical; at most two viewport heights as a design goal, not a measured guarantee. Expanded diagnostics may scroll. No hiding/clipping critical controls to meet this target. Test each mode at 1366x768 and 1440x900, check offline/online warning states, keyboard stop and test reset, settings and all collapsible plots, RL dropdown/playback and mobile stacking. Direct legacy keyboard.html and standalone ULog43 debugger are outside this increment.
 
 Implementation: append shared theme after legacy styles, progressively enhance the existing DOM, no duplicate command handlers, no backend changes. Preserve original script/load ordering. No external design assets imported; no new dependencies or licenses. Actual full browser and ROS/hardware checks remain NOT_RUN until verified.
+
+## Motion reference collection (2026-12-02)
+
+- [Codrops Creative Hub](https://tympanus.net/codrops/hub/): interactive art, transitions and visualization demos.
+- [Motion examples](https://motion.dev/examples): layout transitions and micro-interactions.
+- [Robotics Dashboard](https://dribbble.com/shots/26648629-Robotics-Dashboard-Design-Real-Time-Flow-Visualization): robot telemetry motion and high-contrast hierarchy.
+- [Concept E](https://stealthis.dev/r/lg-25-concept-future-dashboard/): futuristic telemetry intro.
+- [Layerwise design](https://layerwise.app/design): motion and UI effects gallery.
+
+Linear remains navigation/layout base; BT10 adds violet/mint indicators, actual-data bars, active receive pulse, hover and disclosure transitions. No simulated live values; prefers-reduced-motion supported. Original CSS/Canvas, no external dependencies or artwork copied. Other workspaces unchanged in this increment.
