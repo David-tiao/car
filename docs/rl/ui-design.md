@@ -1,0 +1,17 @@
+# Car Studio UI design system
+
+## Visual reference
+
+User selected Linear's Triage interface and design language. References:
+- https://linear.app/docs/triage
+- https://linear.app/now/behind-the-latest-design-refresh (2026-03-12)
+
+Borrow the principles, not proprietary code, logo or brand: lower contrast navigation, compact typography, fewer separators, neutral warmer grey, and focus on the main content. Car Studio is an original implementation; it does not use the Linear app or require a Linear account.
+
+## Layout and tokens
+
+Shared `sim2real/web/studio_theme.css` and `studio_shell.js` for /sim, /test, /real, /keyboard and /rl_compare.html. Desktop navigation rail 184px; below 900px switches to compact horizontal navigation and stacked content. Main scene left, inspector/control data right; RL paired scenes left, metric inspector right. Base #171719, navigation #121214, panel #1c1c1f, text #e8e8eb, muted #a2a2ac, line #303035, accent #a4a8ef. Green/amber/red retain semantic status. System font stack with Inter only if installed; no CDN or third-party runtime dependency. Subtle 1px separators and 6–7px radii, no decorative glows. Map geometry and its semantic colors remain untouched. Preserve accessible focus, original controls, data, feedback, warnings, stop/reset outside newly folded groups. Existing native disclosures and info controls remain.
+
+Default desktop target: primary map, current state, and controls within one viewport where practical; at most two viewport heights as a design goal, not a measured guarantee. Expanded diagnostics may scroll. No hiding/clipping critical controls to meet this target. Test each mode at 1366x768 and 1440x900, check offline/online warning states, keyboard stop and test reset, settings and all collapsible plots, RL dropdown/playback and mobile stacking. Direct legacy keyboard.html and standalone ULog43 debugger are outside this increment.
+
+Implementation: append shared theme after legacy styles, progressively enhance the existing DOM, no duplicate command handlers, no backend changes. Preserve original script/load ordering. No external design assets imported; no new dependencies or licenses. Actual full browser and ROS/hardware checks remain NOT_RUN until verified.

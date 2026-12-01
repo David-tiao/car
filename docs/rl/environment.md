@@ -49,3 +49,7 @@
 - [Viser](https://github.com/viser-project/viser)：Python 三维可视化备选。
 
 Car RL Studio 当前为本仓库原创 HTML/CSS/JS 工作台，复用已有本地实验 API；上述仅设计参考与待评估依赖，未引入第三方源码、包、CDN、许可证或另建仓库。正式采用前按环境规范核验。现阶段无需新 Node/React 环境，避免为单一页面重复建立前端工程。
+
+## Car Studio visual standard
+
+User selected Linear-inspired restrained UI. See [ui-design.md](ui-design.md) for reference links, original design tokens, shared layout and validation requirements.

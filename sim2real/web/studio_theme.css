@@ -1,0 +1,75 @@
+/* Car Studio design system — original implementation, Linear-inspired.
+   Presentation only; semantic map colors, hardware state and control handlers are unchanged. */
+body.car-studio{
+ --cs-bg:#171719;--cs-rail:#121214;--cs-panel:#1c1c1f;--cs-hover:#242429;
+ --cs-line:#303035;--cs-text:#e8e8eb;--cs-muted:#a2a2ac;--cs-accent:#a4a8ef;
+ --cs-ok:#83c6a3;--cs-warn:#e5bc79;--cs-danger:#f2a2a5;--cs-radius:7px;--cs-rail-width:184px;
+ --panel:var(--cs-panel);--border:var(--cs-line);--muted:var(--cs-muted);--accent:var(--cs-accent);
+ --ui-ink:var(--cs-text);--ui-soft:#c6c6cf;--ui-muted:var(--cs-muted);--ui-stroke:var(--cs-line);
+ --ui-panel:var(--cs-panel);--ui-panel-strong:var(--cs-hover);--ui-focus:var(--cs-accent);--ui-shadow:none;
+ --bg:var(--cs-bg);--surface:var(--cs-panel);--line:var(--cs-line);--text:var(--cs-text);
+ --green:var(--cs-ok);--blue:#a6baf1;
+ color-scheme:dark;background:var(--cs-bg);color:var(--cs-text);font:13px/1.5 Inter,system-ui,-apple-system,"Segoe UI","Noto Sans CJK SC","Microsoft Yahei",sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums;min-width:0
+}
+.car-studio .app-shell,.car-studio .studio{max-width:none;margin:0 0 0 var(--cs-rail-width);padding:0 18px 18px;min-width:0}
+.car-studio .cs-rail{position:fixed;z-index:30;inset:0 auto 0 0;width:var(--cs-rail-width);background:var(--cs-rail);border-right:1px solid var(--cs-line);padding:14px 9px;display:flex;flex-direction:column;gap:16px;overflow:auto}
+.car-studio .cs-brand{display:flex;align-items:center;gap:8px;padding:4px 7px;color:var(--cs-text);font-weight:650;white-space:nowrap}
+.car-studio .cs-logo{width:26px;height:26px;display:grid;place-items:center;border:1px solid #484853;border-radius:7px;background:#24242b;color:var(--cs-accent);font-size:11px;font-weight:750}
+.car-studio .cs-nav-label{font-size:11px;color:var(--cs-muted);padding:0 9px 5px}
+.car-studio .cs-links{display:grid;gap:2px}
+.car-studio .cs-links a{display:flex;align-items:center;gap:9px;text-decoration:none;padding:7px 8px;border-radius:6px;color:var(--cs-muted);min-height:32px;font-size:12px}
+.car-studio .cs-links a:hover{background:var(--cs-hover);color:var(--cs-text)}
+.car-studio .cs-links a[aria-current=page]{background:#292932;color:var(--cs-text)}
+.car-studio .cs-links a[aria-current=page] .cs-icon{color:var(--cs-accent)}
+.car-studio .cs-icon{width:15px;height:15px;flex:none;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.car-studio .cs-rail-footer{margin-top:auto;padding:8px;color:var(--cs-muted);font-size:11px;border-top:1px solid var(--cs-line)}
+.car-studio .topbar{height:auto;min-height:48px;padding:8px 0;gap:8px;border-bottom:1px solid var(--cs-line)}
+.car-studio .topbar .brand{gap:8px}.car-studio .topbar .brand-icon,.car-studio .topbar .mark{display:none}
+.car-studio .topbar .brand-title,.car-studio .topbar .brand strong{font-size:15px;font-weight:600}
+.car-studio .topbar .brand-sub,.car-studio .topbar .brand small{display:none}
+.car-studio .topbar-right{flex-wrap:wrap;justify-content:flex-end;gap:6px;color:var(--cs-muted);font-size:11px}
+.car-studio .status-dot{box-shadow:none}
+.car-studio #carModeSwitch{background:transparent!important;border:0!important;box-shadow:none!important;padding:5px 0!important;margin:0!important;border-radius:0!important;max-width:none}
+.car-studio #carModeSwitch .car-mode-title{margin:0;gap:7px;justify-content:flex-start;align-items:center}
+.car-studio #carModeSwitch .car-mode-title>strong{font-size:12px;font-weight:600;color:var(--cs-muted)}
+.car-studio #carModeSwitch #carModeDataStatus{background:transparent;border:0;padding:0;font-size:12px;color:var(--cs-text);box-shadow:none}
+.car-studio #carModeSwitch .car-mode-links{display:none}
+.car-studio #carModeSwitch>p{margin:2px 0!important;font-size:11px!important}
+.car-studio .compact-workspace{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:5px}
+.car-studio .compact-data,.car-studio .compact-visual,.car-studio .compact-data>.dashboard{gap:6px}
+.car-studio :is(.panel,.metric,.field-hero-panel,.compact-fold,.surface,.view,.sidebar .settings-view,.sidebar .settings-directory,#carKeyboardMapping,#carTestStm32Workbench,.keyboard-mechanism-panel,.keyboard-twin-panel,.keyboard-graph,.keyboard-mechanism-figure,.cfsm-output,.cfsm-fields,.ros-info-card,.camera-card,.ops-keycard,.ops-metrics>div,.route-overview>div,.dimension-box,.micro-panel,.fixture-position-panel){background:var(--cs-panel)!important;border:1px solid var(--cs-line)!important;border-radius:var(--cs-radius)!important;box-shadow:none!important;color:var(--cs-text)}
+.car-studio :is(.keyboard-metric,.keyboard-tune,.live-readouts>div,.material-columns>div,.keyboard-mechanism-axis){background:#202024!important;border-color:var(--cs-line)!important;border-radius:6px;box-shadow:none!important}
+.car-studio :is(.keyboard-heading,.cfsm-heading,.settings-view-head,.section-head){border-color:var(--cs-line)}
+.car-studio :is(.eyebrow,.keyboard-eyebrow,.cfsm-eyebrow,.ops-kicker,.keyboard-mechanism-eyebrow){color:var(--cs-muted);font-size:10px;font-weight:600;letter-spacing:.045em}
+.car-studio :is(.panel-heading h2,.sidebar h2,.keyboard-heading h2,.cfsm-heading h2,.keyboard-mechanism-title,.ros-summary-title,.ops-summary strong){font-size:15px;font-weight:600;letter-spacing:0;color:var(--cs-text)}
+.car-studio :is(.keyboard-heading p,.keyboard-note,.keyboard-notice,.keyboard-mechanism-note,.ros-summary-sub,.panel-heading p,.metric-label,.metric-foot,.ops-summary small,.muted){color:var(--cs-muted);font-weight:400}
+.car-studio :is(.btn,.tool,.input,.keyboard-key,.keyboard-actions button,.keyboard-focus-button,.keyboard-route-switch button,.keyboard-twin-toolbar button,.cfsm-toggle button,.cfsm-controls button,.cfsm-fields input,.cfsm-fields select,.ros-toolbar select,.ros-toolbar button,.directory-item,.keyboard-mechanism-presets button,.keyboard-mechanism-home,.ops-keypad button,.ops-stack button,.ops-tab,.ops-quicklinks button,.studio button,.studio select){background:#26262b!important;border:1px solid #3a3a41!important;border-radius:6px;color:var(--cs-text);box-shadow:none!important;font-weight:550}
+.car-studio :is(.btn-primary,.btn.active-choice,.tool.active,.keyboard-route-switch button.selected,.cfsm-toggle button.selected,.directory-item.active,.ops-tab.active,.studio .primary){background:#34354d!important;border-color:#5a5c87!important;color:#e5e5ff}
+.car-studio :is(.keyboard-key.pressed,.keyboard-key:active:not(:disabled),.keyboard-mechanism-presets button.selected){background:#41436b!important;border-color:var(--cs-accent)!important;color:#fff}
+.car-studio :is(.keyboard-actions .keyboard-stop,.cfsm-controls button[data-action=reset]){background:#47272d!important;border-color:#88535c!important;color:#ffd8dc!important;font-weight:700}
+.car-studio :is(.keyboard-state,.keyboard-route-notice,.keyboard-link-health,.keyboard-input-capture,.keyboard-twin-status,.keyboard-twin-stats,.cfsm-map-status){background:#202024!important;border-color:var(--cs-line);border-radius:6px;box-shadow:none!important}
+.car-studio :is(.keyboard-caution,.cfsm-native-route-warning,.notice.error,.keyboard-link-health[data-reason=API_ERROR],.keyboard-link-health[data-reason=MOCK_OBSTACLE_STOP],.keyboard-link-health[data-reason=MAP_RESET_REARM_REQUIRED]){background:#34292a!important;border-color:#7b5550!important;color:#ffd2b3!important}
+.car-studio .keyboard-signal-chip[data-online=true],.car-studio .ros-online[data-online=true]{background:#25382e;color:var(--cs-ok);border-color:#476752}
+.car-studio .compact-visual .map-stage,.car-studio .map-toolbar,.car-studio .ros-canvas-wrap,.car-studio .camera-screen{background:#141416;border-color:var(--cs-line);box-shadow:none}
+.car-studio .compact-visual .map-frame{max-width:min(100%,56vh,620px);box-shadow:none}
+.car-studio .compact-fold-title{font-size:12px;font-weight:550;padding:8px 11px}
+.car-studio .compact-help>summary,.car-studio .info summary{border-color:#505057;color:var(--cs-muted)}
+.car-studio .compact-help[open]>summary,.car-studio .info[open]>summary{color:var(--cs-accent);border-color:var(--cs-accent)}
+.car-studio .compact-help-body,.car-studio .tip{background:#29292e;border-color:#48484f;color:var(--cs-text);border-radius:7px}
+.car-studio .ops-hub{background:var(--cs-panel)!important;border-color:var(--cs-line)!important}
+.car-studio .ops-summary{min-height:36px;gap:7px}.car-studio .ops-symbol{width:24px;height:24px;font-size:14px;border:0;background:transparent!important;color:var(--cs-muted)}
+.car-studio .ops-summary:hover,.car-studio .camera-dashboard>summary:hover{background:var(--cs-hover)}
+.car-studio .studio .intro{margin:10px 0}.car-studio .studio h1{font-size:19px;font-weight:600}
+.car-studio .studio .experiment,.car-studio .studio .workspace{padding:10px 12px}
+.car-studio .studio .metrics{grid-template-columns:1fr;gap:6px;margin:0}
+.car-studio .studio .metric{padding:9px 10px}.car-studio .studio .metric-pair strong{font-size:20px}
+.car-studio .studio .cs-rl-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:10px;align-items:start;margin:10px 0}
+.car-studio .studio .cs-rl-inspector{display:grid;gap:6px;min-width:0}
+.car-studio .studio .standalone{margin:0;padding:2px 10px}
+.car-studio .studio .view-grid{gap:6px}.car-studio .studio canvas{max-width:min(100%,48vh,400px)}
+.car-studio .studio .timeline input{accent-color:var(--cs-accent)}
+.car-studio :is(button,a,input,select,summary):focus-visible{outline:2px solid var(--cs-accent);outline-offset:2px}
+.car-studio [hidden]{display:none!important}
+@media(max-width:1100px){body.car-studio{--cs-rail-width:158px}.car-studio .compact-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.car-studio .studio .cs-rl-grid{grid-template-columns:minmax(0,1fr)}.car-studio .studio .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){body.car-studio{--cs-rail-width:0px}.car-studio .cs-rail{position:static;width:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--cs-line)}.car-studio .cs-links{display:flex;flex-wrap:wrap}.car-studio .cs-nav-label,.car-studio .cs-rail-footer{display:none}.car-studio .app-shell,.car-studio .studio{padding:0 10px 12px}.car-studio .compact-workspace{grid-template-columns:1fr}.car-studio .compact-visual .map-frame{max-width:min(100%,620px)}}
+@media(max-width:600px){.car-studio .studio .metrics{grid-template-columns:1fr}.car-studio .studio .view-grid{grid-template-columns:1fr}.car-studio .topbar{flex-wrap:wrap}}
