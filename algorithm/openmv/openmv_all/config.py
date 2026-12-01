@@ -1,4 +1,6 @@
 """OpenMV H7 Plus 初赛配置。在实际安装姿态和比赛光照下标定像素参数。"""
+BUILD_ID = 'CL-H7P-OMV5-R2'
+
 # UART3：P4 TX 接 STM32 RX，P5 RX 接 STM32 TX，两板共地。
 UART_ID = 3
 UART_BAUD = 115200
