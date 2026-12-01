@@ -375,8 +375,8 @@ class DiskGate:
             ):
                 continue
 
-            vin=gray.get_pixel(xi,yi)
-            vout=gray.get_pixel(xo,yo)
+            vin=gray.get_pixel((xi, yi))
+            vout=gray.get_pixel((xo, yo))
             if (
                 vin>=C.RIM_IN_BRIGHT_MIN and
                 vin-vout>=C.RIM_CONTRAST_MIN
@@ -401,7 +401,7 @@ class DiskGate:
                 y=int(round(cy+r*frac*sa))
                 if inside_image(x,y):
                     total+=1
-                    if gray.get_pixel(x,y)>=C.RIM_IN_BRIGHT_MIN:
+                    if gray.get_pixel((x, y))>=C.RIM_IN_BRIGHT_MIN:
                         white+=1
         return (
             total>=23 and
@@ -482,8 +482,8 @@ class DiskGate:
                     x2, y2 = int(round(cx+sign*(r+2)*ca)), int(round(cy+sign*(r+2)*sa))
                     if not inside_image(x1,y1) or not inside_image(x2,y2):
                         continue
-                    inside = gray.get_pixel(x1,y1)
-                    drop = inside-gray.get_pixel(x2,y2)
+                    inside = gray.get_pixel((x1, y1))
+                    drop = inside-gray.get_pixel((x2, y2))
                     if inside >= C.RIM_IN_BRIGHT_MIN and drop >= C.RIM_CONTRAST_MIN:
                         if best is None or drop > best[0]:
                             best = (drop, off)
@@ -805,7 +805,7 @@ class RingDetector:
         for r in range(lo, hi+1):
             dark = 0
             for ca, sa in UNIT_CIRCLE:
-                if gray.get_pixel(int(round(x+r*ca)), int(round(y+r*sa))) < threshold:
+                if gray.get_pixel((int(round(x+r*ca)), int(round(y+r*sa)))) < threshold:
                     dark += 1
             if dark >= limit:
                 peaks.append((r, dark))
@@ -887,7 +887,7 @@ class RingDetector:
                             a, b = 1-v, u
                         px = min(gray.width()-1, int(x+a*w))
                         py = min(gray.height()-1, int(y+b*h))
-                        if gray.get_pixel(px, py) < threshold:
+                        if gray.get_pixel((px, py)) < threshold:
                             dark += 1
                 row += '1' if dark >= 2 else '0'
             rows.append(row)
@@ -1062,12 +1062,12 @@ class Panel:
             for i, group in enumerate(job.groups):
                 x = (i % columns) * (C.LCD_WIDTH // columns)
                 y = (i // columns) * (usable_height // (4//columns))
-                self.canvas.draw_string(x, y, group + ('+' if i < 3 else ''),
+                self.canvas.draw_string((x, y), group + ('+' if i < 3 else ''),
                                         color=white, scale=scale)
-            self.canvas.draw_string(2, usable_height+1, 'PICK %d PUT %d' % (job.picks, job.places), color=white)
-            self.canvas.draw_string(2, usable_height+19, '%02d %s' % (min(25,job.step),state),
+            self.canvas.draw_string((2, usable_height+1), 'PICK %d PUT %d' % (job.picks, job.places), color=white)
+            self.canvas.draw_string((2, usable_height+19), '%02d %s' % (min(25,job.step),state),
                                     color=(0,255,100))
         else:
-            self.canvas.draw_string(4, 50, state, color=white, scale=2)
+            self.canvas.draw_string((4, 50), state, color=white, scale=2)
         self.lcd.write(self.canvas)
         self.signature = sig
