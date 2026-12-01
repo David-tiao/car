@@ -1,10 +1,53 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Car RL · 对比实验</title><link rel="stylesheet" href="app.css"><style>
-.rl-wrap{max-width:1250px;margin:auto;padding:24px;}.rl-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}.rl-grid canvas{width:100%;height:auto;display:block;background:#0a1726}.rl-tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}.rl-tools input[type=range]{flex:1;min-width:120px}.rl-wrap a{color:#58e6c9}.rl-wrap table{width:100%;border-collapse:collapse;text-align:left}.rl-wrap td,.rl-wrap th{padding:10px;border-bottom:1px solid #253348}.rl-wrap h1{font-size:28px}.rl-wrap h2{font-size:17px}.rl-wrap p{color:#a6bbcf}.rl-wrap #meta{overflow-wrap:anywhere}.rl-wrap button,.rl-wrap select{background:#18314a;color:#e9f1fa;border:1px solid #35516b;padding:8px 12px;border-radius:6px}@media(max-width:700px){.rl-grid{grid-template-columns:1fr}.rl-wrap{padding:14px}}
-</style></head><body><main class="rl-wrap">
-<a href="/sim">← 返回原 Sim2Real 控制台</a><h1>强化学习 · 对比实验</h1><p>传统目标趋近控制 vs PPO · 同种子、同观测、同环境。SIM_SMOKE 理想二维仿真，不是实车或整车 HRL。</p>
-<section class="panel"><h2>实验选择</h2><div class="rl-tools"><label for="catalog">历史对比实验</label><select id="catalog" disabled style="max-width:100%;min-width:220px"><option>正在读取实验列表…</option></select><button id="refresh" type="button">刷新列表</button></div><p id="status" role="status">正在读取本地实验</p><p id="meta"></p><details><summary>手动导入报告（备用）</summary><label for="report">选择 compare*.json：</label> <input type="file" id="report" accept=".json,application/json"></details><p>仅本机 HTTP 服务可自动读取 RL 实验目录；无数据时不显示虚构成绩。</p></section>
-<div class="rl-grid"><section class="panel"><h2 style="color:#63b3ff">传统控制</h2><canvas id="traditional" width="400" height="400" aria-label="传统控制轨迹"></canvas></section><section class="panel"><h2 style="color:#58e6c9">PPO 策略</h2><canvas id="ppo" width="400" height="400" aria-label="PPO 轨迹"></canvas></section></div>
-<section class="panel"><h2>同步回放</h2><div class="rl-tools"><label for="seed">测试种子</label><select id="seed"></select><button id="play" type="button">播放</button><label for="progress">仿真步</label><input id="progress" type="range" min="0" max="0" value="0"></div><p id="frame"></p><p>三角形表示车体参考点与航向，不表示实测包络；橙色圆为目标容差。越界被环境拒绝的最后一步不会画到边界外。</p></section>
-<section class="panel" style="margin-top:16px"><h2>全回合统计（从回合数据计算）</h2><table><thead><tr><th>指标</th><th>传统控制</th><th>PPO</th></tr></thead><tbody id="summary"></tbody></table></section>
-</main><script src="rl_compare.js?v=2"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Car RL Studio · 策略对比</title>
+  <link rel="stylesheet" href="rl_studio.css?v=1">
+</head>
+<body>
+  <main class="studio">
+    <header class="topbar">
+      <div class="brand"><span class="mark" aria-hidden="true">RL</span><div><strong>Car RL Studio</strong><small>策略实验工作台</small></div></div>
+      <div class="top-actions"><span class="tag">OFFLINE · SIM_SMOKE</span><a href="/sim" class="quiet-link">返回 Sim2Real ↗</a></div>
+    </header>
+    <section class="intro">
+      <div><h1>策略对比</h1><p>同一场景，同一目标，独立评估。</p></div>
+      <details class="info"><summary aria-label="实验边界说明">i</summary><div class="tip"><strong>实验边界</strong><p>当前为 2.4 m 理想二维环境，无障碍、轮胎接触、真实车体包络或完整比赛任务。PPO 是导航策略，不是完整 HRL。只读回放，不连接电机。</p></div></details>
+    </section>
+    <section class="surface experiment" aria-label="实验选择">
+      <div class="control-row">
+        <label for="catalog">实验</label>
+        <select id="catalog" disabled><option>正在读取实验列表…</option></select>
+        <button id="refresh" type="button" class="secondary">刷新</button>
+        <details class="info"><summary aria-label="实验列表说明">i</summary><div class="tip"><strong>数据来源</strong><p>本机服务读取 workspace/12_artifacts/Car-linux-RL/rl 下的 compare*.json，按修改时间倒序。默认选择最新报告。无报告时先运行 compare；旧版报告只有统计。文件不会上传。</p></div></details>
+      </div>
+      <p id="status" role="status">正在读取本地实验</p>
+      <details class="fold"><summary>实验信息与手动导入 <span>备用</span></summary><div class="fold-body"><p id="meta">—</p><label for="report">选择本地报告</label> <input type="file" id="report" accept=".json,application/json"></div></details>
+    </section>
+    <section class="metrics" aria-label="核心指标">
+      <article class="surface metric"><div class="metric-label">成功率 <details class="info"><summary aria-label="成功率定义">i</summary><div class="tip"><p>成功回合数 / 全部回合数。当前环境以距离目标中心不超过 0.05 m 为成功；不代表比赛成功率。</p></div></details></div><div class="metric-pair"><div><small>传统</small><strong id="a-rate">—</strong></div><div><small>PPO</small><strong id="b-rate">—</strong></div></div></article>
+      <article class="surface metric"><div class="metric-label">平均步数 <details class="info"><summary aria-label="平均步数定义">i</summary><div class="tip"><p>所有回合的平均仿真步数（包括失败）。每步 0.1 s，最多 200 步。步数较少不一定更好，需结合成功率。</p></div></details></div><div class="metric-pair"><div><small>传统</small><strong id="a-steps">—</strong></div><div><small>PPO</small><strong id="b-steps">—</strong></div></div></article>
+      <article class="surface metric"><div class="metric-label">平均累计奖励 <details class="info"><summary aria-label="奖励规则">i</summary><div class="tip"><p>每步奖励 = 10 × 距离缩短量 − 0.01；到达加 5，越界减 5。这里只是训练奖励，不是官方比赛得分。</p></div></details></div><div class="metric-pair"><div><small>传统</small><strong id="a-reward">—</strong></div><div><small>PPO</small><strong id="b-reward">—</strong></div></div></article>
+    </section>
+    <section class="surface workspace">
+      <div class="section-head"><div><h2>同步回放</h2><span class="muted">同一测试种子 · 双策略</span></div><details class="info"><summary aria-label="回放说明">i</summary><div class="tip"><p>三角形是参考点和航向，橙色圆为目标容差。两幅图共用仿真时间，较短回合完成后保持终点。越界被环境拒绝的一步不会画在边界外。</p></div></details></div>
+      <div class="control-row replay-top">
+        <label for="seed">测试回合</label><select id="seed" disabled></select>
+        <label for="speed">倍速</label><select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        <button id="reset" type="button" class="secondary" disabled>重置</button>
+      </div>
+      <div class="view-grid">
+        <article class="view"><header><span class="dot classic"></span><strong>传统控制</strong><span id="a-outcome" class="muted">未加载</span></header><canvas id="traditional" width="400" height="400" aria-label="传统控制轨迹"></canvas></article>
+        <article class="view"><header><span class="dot ppo"></span><strong>PPO 策略</strong><span id="b-outcome" class="muted">未加载</span></header><canvas id="ppo" width="400" height="400" aria-label="PPO 轨迹"></canvas></article>
+      </div>
+      <div class="control-row timeline"><button id="play" type="button" class="primary" disabled>播放</button><label for="progress" class="sr-only">仿真时间进度</label><input id="progress" type="range" min="0" max="0" value="0" disabled><output id="frame" aria-live="off">等待实验</output></div>
+    </section>
+    <details class="surface fold standalone"><summary>详细统计 <span>成功、失败及奖励</span></summary><div class="fold-body table-scroll"><table><thead><tr><th>指标</th><th>传统控制</th><th>PPO</th></tr></thead><tbody id="summary"></tbody></table></div></details>
+    <details class="surface fold standalone"><summary>实验条件与规则 <span>环境 / 公平性 / 局限</span></summary><div class="fold-body"><dl class="rules"><dt>观测</dt><dd>目标车体系相对位置与航向的四维观测；两种策略一致。</dd><dt>动作</dt><dd>归一化三维动作，仿真平移速度范数上限 0.2 m/s、角速度上限 0.5 rad/s。</dd><dt>初始状态</dt><dd>同种子配对，中心起点，随机航向，目标距起点 0.5 m。</dd><dt>终止</dt><dd>到达 0.05 m 容差、越界或最多 200 步；全回合平均步数包含失败。</dd><dt>数据边界</dt><dd>SIM_SMOKE，不是 CAD/物理仿真、整车 HRL 或实车证据。</dd></dl></div></details>
+    <footer>Car RL Studio · 本地离线实验 · 无硬件控制</footer>
+  </main>
+  <script src="rl_compare.js?v=3"></script>
+</body>
+</html>

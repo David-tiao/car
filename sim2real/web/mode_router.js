@@ -65,7 +65,7 @@
     }
     const compareLink = document.createElement('a');
     compareLink.href = '/rl_compare.html';
-    compareLink.textContent = 'RL 对比实验 · 离线评估 / 轨迹回放';
+    compareLink.textContent = 'Car RL Studio · 策略对比';
     compareLink.style.marginTop = '8px';
     nav.append(top, links, compareLink);
     const note = document.createElement('p');

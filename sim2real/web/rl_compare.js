@@ -36,12 +36,11 @@ function summarize(rows) {
 }
 
 const $=id=>document.getElementById(id);
-const names=["传统控制","PPO"];
 let report=null, data=null, timer=null, generation=0;
 const metrics=["成功率 (%)","成功次数","越界次数","超时次数","平均步数","成功回合平均步数","平均累计奖励"];
 const colors=["#63b3ff","#58e6c9"];
 function pause(){clearInterval(timer);timer=null;$("play").textContent="播放";}
-function clear(){pause();report=data=null;$("summary").replaceChildren();$("seed").replaceChildren();$("meta").textContent="";$("frame").textContent="";$("progress").value=0;for(const id of ["seed","progress","play"])$(id).disabled=true;for(const id of ["traditional","ppo"]) {const c=$(id);c.getContext("2d").clearRect(0,0,c.width,c.height);} }
+function clear(){pause();report=data=null;for(const p of ["a","b"]){for(const k of ["rate","steps","reward"])$(p+"-"+k).textContent="—";$(p+"-outcome").textContent="未加载";} $("reset").disabled=true;$("summary").replaceChildren();$("seed").replaceChildren();$("meta").textContent="";$("frame").textContent="等待实验";$("progress").value=0;for(const id of ["seed","progress","play"])$(id).disabled=true;for(const id of ["traditional","ppo"]) {const c=$(id);draw(c,null,"#7890a8",0);} }
 function draw(canvas,episode,color,step){
  const ctx=canvas.getContext("2d"), w=canvas.width,h=canvas.height,m=28,k=(w-2*m)/2.4;
  ctx.clearRect(0,0,w,h);ctx.fillStyle="#0a1726";ctx.fillRect(0,0,w,h);
@@ -49,7 +48,7 @@ function draw(canvas,episode,color,step){
  const X=x=>m+x*k,Y=y=>h-m-y*k;
  for(let i=0;i<=4;i++){let a=i*.6;ctx.beginPath();ctx.moveTo(X(a),Y(0));ctx.lineTo(X(a),Y(2.4));ctx.moveTo(X(0),Y(a));ctx.lineTo(X(2.4),Y(a));ctx.stroke();}
  ctx.fillStyle="#9eb1c3";ctx.font="12px system-ui";ctx.fillText("0",8,h-10);ctx.fillText("2.4 m",w-48,h-10);
- if(!episode||!data.trace){ctx.fillText("旧报告没有轨迹数据，请重新 compare",m,h/2);return;}
+ if(!episode||!data?.trace){ctx.textAlign="center";ctx.fillText(episode?"旧报告无轨迹，请重新 compare":"选择实验后显示轨迹",w/2,h/2);ctx.textAlign="left";return;}
  const goal=episode.goal,trace=episode.trajectory,j=Math.min(step,trace.length-1);
  ctx.strokeStyle="#f4bc68";ctx.lineWidth=2;ctx.beginPath();ctx.arc(X(goal[0]),Y(goal[1]),.05*k,0,Math.PI*2);ctx.stroke();
  ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<=j;i++){const p=trace[i];if(i===0)ctx.moveTo(X(p[0]),Y(p[1]));else ctx.lineTo(X(p[0]),Y(p[1]));}ctx.stroke();
@@ -57,11 +56,19 @@ function draw(canvas,episode,color,step){
  ctx.fillStyle="#c9d9e9";ctx.fillText("步 "+j+" / "+episode.steps+" · "+(j===episode.steps?episode.outcome:"running"),m,18);
 }
 function pair(){const seed=Number($("seed").value);return [data.groups.traditional.get(seed),data.groups.ppo.get(seed)];}
-function render(){if(!data)return;const [a,b]=pair(),step=Number($("progress").value);draw($("traditional"),a,colors[0],step);draw($("ppo"),b,colors[1],step);$("frame").textContent=data.trace?"仿真时间 "+(step*report.dt_s).toFixed(1)+" s · "+a.outcome+" / "+b.outcome:"旧版报告：仅显示统计；重新运行 compare 生成轨迹。";}
+function render(){
+ if(!data)return;const [a,b]=pair(),step=Number($("progress").value);
+ draw($("traditional"),a,colors[0],step);draw($("ppo"),b,colors[1],step);
+ const label={success:"成功",outside:"越界",timeout:"超时"};
+ for(const [key,e] of [["a",a],["b",b]])$(key+"-outcome").textContent=!data.trace?"无轨迹":step>=e.steps?label[e.outcome]:"运行中";
+ $("frame").textContent=data.trace?(step*report.dt_s).toFixed(1)+" / "+(Number($("progress").max)*report.dt_s).toFixed(1)+" s":"仅统计";
+}
 function select(){pause();const [a,b]=pair();$("progress").max=Math.max(a.steps,b.steps);$("progress").value=0;render();}
 function load(v){
  data=validateReport(v);report=v;
  const cols=[summarize(data.groups.traditional.values()),summarize(data.groups.ppo.values())];
+ for(const [i,p] of ["a","b"].entries()){const c=cols[i];$(p+"-rate").textContent=c[0].toFixed(1)+"%";$(p+"-steps").textContent=c[4].toFixed(1);$(p+"-reward").textContent=c[6].toFixed(2);}
+ $("reset").disabled=!data.trace;
  for(let i=0;i<metrics.length;i++){const tr=document.createElement("tr");for(const s of [metrics[i],...cols.map(c=>c[i]===null?"—":Number(c[i].toFixed(2)).toString())]){const td=document.createElement("td");td.textContent=s;tr.append(td);}$("summary").append(tr);}
  for(let i=0;i<v.episodes_per_policy;i++){const seed=v.seed_start+i,o=document.createElement("option");o.value=seed;o.textContent=seed;$("seed").append(o);}
  $("meta").textContent=v.episodes_per_policy+" 回合/组 · seed "+v.seed_start+" · 模型 SHA256 "+(typeof v.model_sha256==="string"?v.model_sha256:"未记录");
@@ -69,7 +76,17 @@ function load(v){
 }
 $("report").addEventListener("change",async e=>{const token=++generation;clear();$("catalog").value="";const f=e.target.files[0];if(!f){$("status").textContent="等待选择报告";return;}try{if(f.size>64*1024*1024)throw Error("文件超过 64 MiB");const v=JSON.parse(await f.text());if(token!==generation)return;load(v);$("status").textContent="已读取 "+f.name+" · SIM_SMOKE / 仅离线";}catch(err){if(token!==generation)return;clear();$("status").textContent=err.message;}});
 $("seed").addEventListener("change",select);$("progress").addEventListener("input",()=>{pause();render();});
-$("play").addEventListener("click",()=>{if(!data?.trace)return;if(timer!==null){pause();return;}if(Number($("progress").value)>=Number($("progress").max))$("progress").value=0;render();$("play").textContent="暂停";timer=setInterval(()=>{const p=$("progress");p.value=Number(p.value)+1;render();if(Number(p.value)>=Number(p.max))pause();},100);});
+function startPlayback(){
+ if(!data?.trace)return;
+ if(Number($("progress").value)>=Number($("progress").max))$("progress").value=0;
+ render();$("play").textContent="暂停";
+ timer=setInterval(()=>{const p=$("progress");p.value=Number(p.value)+1;render();if(Number(p.value)>=Number(p.max))pause();},report.dt_s*1000/Number($("speed").value));
+}
+$("play").addEventListener("click",()=>{if(timer!==null)pause();else startPlayback();});
+$("speed").addEventListener("change",()=>{if(timer!==null){pause();startPlayback();}});
+$("reset").addEventListener("click",()=>{pause();$("progress").value=0;render();});
+document.addEventListener("click",event=>{for(const info of document.querySelectorAll(".info[open]"))if(!info.contains(event.target))info.open=false;});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")for(const info of document.querySelectorAll(".info[open]")){info.open=false;info.querySelector("summary").focus();}});
 async function readCatalogReport(id){
  const token=++generation;clear();
  if(!id){$("status").textContent="请选择对比实验";return;}

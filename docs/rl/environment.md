@@ -38,3 +38,14 @@
 复用 workplace 已登记的 dl_env（RL-001 要求 SB3 2.9.2、Gymnasium 1.4.0；真实安装版本仍需 doctor 记录），不修改第三方源码、不重复克隆、不盲目升级。ROS2 与 Conda 依赖隔离；Pi ARM64 单独核验推理运行时。新工具安装、系统升级单独授权。原始 CAD、解压目录、FreeCAD 工程、导出资产、训练权重、数据及日志存放独立 artifact 根下，CAD 子目录建议 original/extracted/freecad/exported。正式仓库只收经批准、可追溯的模型描述和必要网格；保留第三方许可，不提交私有设计或大模型。
 
 当前只登记上游资源和流程；FreeCAD/RobotCAD 等未安装、未克隆、未实际转换。
+
+## 前端开源参考与采用边界
+
+- [Lichtblick](https://github.com/Lichtblick-Suite/lichtblick)：机器人工作台布局、可折叠面板、时间轴设计参考。
+- [Rerun](https://github.com/rerun-io/rerun)：未来多模态记录与三维回放候选。
+- [Three.js](https://github.com/mrdoob/three.js) / [URDF Loaders](https://github.com/gkjohnson/urdf-loaders)：真实 CAD 验收后浏览器模型渲染候选。
+- [ECharts](https://github.com/apache/echarts)：未来多实验图表候选；TensorBoard 仍负责训练监控。
+- [mjswan](https://mjswan.readthedocs.io/en/latest/)：浏览器 MuJoCo/策略推理参考；不假定与 SB3 权重直接兼容。
+- [Viser](https://github.com/viser-project/viser)：Python 三维可视化备选。
+
+Car RL Studio 当前为本仓库原创 HTML/CSS/JS 工作台，复用已有本地实验 API；上述仅设计参考与待评估依赖，未引入第三方源码、包、CDN、许可证或另建仓库。正式采用前按环境规范核验。现阶段无需新 Node/React 环境，避免为单一页面重复建立前端工程。
