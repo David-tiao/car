@@ -1,5 +1,8 @@
 # AI 维护变更日志
 
+## Car-linux 2026-12-01：按实物扩展板修正舵机测试
+- MV LCD Rev6 上方SERVO3丝印P9，H7 Plus P9无原生PWM；独立测试默认P9 GPIO软件脉冲，保留裸板P7/P8备选。主机语法及450个模拟脉冲/原生序列PASS，板端/LCD共存NOT_RUN；禁止部署为正式main.py。
+
 ## Car-linux 2026-12-01：相机俯仰舵机台架测试
 - 在现有 OpenMV tests 目录增加用户授权的独立测试，有限脉宽和两轮动作；正式四文件、STM32、通信协议与安全门不变。主机语法/模拟序列 PASS；板端 NOT_RUN。
 
