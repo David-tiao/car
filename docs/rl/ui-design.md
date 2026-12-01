@@ -34,3 +34,7 @@ Linear remains navigation/layout base; BT10 adds violet/mint indicators, actual-
 - [Motion examples](https://motion.dev/examples): interaction, navigation and layout transition patterns; no premium source copied.
 
 Shared `studio_motion.css/js` extends the six canonical workspaces while retaining Linear navigation and existing left visual / right data layout. Passive map frames, RL views/metrics and BT10 wheel cards get bounded pointer spotlight; informational disclosures fade, navigation has restrained transitions, and existing BT10 bars/pulse remain data driven. No geometry or numeric animation, moving control targets, new data, external runtime, third-party component copy, or changes to control/safety logic. Motion can be disabled in the rail, saved per browser origin; OS reduced-motion takes precedence, touch does not activate pointer glow. Default page height target unchanged. Actual desktop/mobile visual and hardware regression pending.
+
+## Motion V2: visible ambient motion
+
+User screenshot confirmed V1 loaded but effects were too weak. Add continuous violet/cyan ambient gradient, header light travel, selected navigation gradient and breathing perimeter on passive map/plot/wheel cards. Pointer glow is confined to perimeter for map and numeric cards. No moving control targets, no fabricated telemetry; off and system reduced-motion remain supported. Separate effects stylesheet loaded after the existing layer in all three entry pages; V2 label identifies fresh JS. Default layout and data/control logic unchanged.

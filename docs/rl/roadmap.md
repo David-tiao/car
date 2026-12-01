@@ -71,3 +71,5 @@ BT10 Motion Telemetry v2: see [bluetooth.md](bluetooth.md) and [ui-design.md](ui
 Bento + Motion shared visual layer: six canonical workspaces; original presentation-only effects, local motion preference and OS reduced-motion support. See [ui-design.md](ui-design.md). Browser rendering and full regression NOT_RUN.
 
 Verification: exact studio_motion.js blob b2f649db504a8247168923167d18f2735a578dcb compiled and passed 12 mock-DOM checks for default/persisted state, pointer bounds, leave, disable, touch/coarse input, OS override/restore, repeated mount and non-studio exclusion. Three HTML entries preserve IDs and load after studio_shell. Real browser rendering and full regression NOT_RUN.
+
+Motion V2: tested exact new CSS in an isolated Chromium 144 fixture (not full app): animation values changed over time for background/header/nav/perimeter, mock stop geometry and click unchanged, no map tint, off and reduced-motion checks passed. CSS blob expected ac2447b354b3c1f16aa328dcd9d5695baf7e51fc. JS syntax compiled; full real six-page browser regression and hardware NOT_RUN.
