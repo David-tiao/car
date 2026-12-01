@@ -1,0 +1,10 @@
+/* Decorative art is confined to unused desktop navigation space. */
+.car-studio .cs-creative{margin-top:auto;min-width:0;padding:8px 6px 9px;border:1px solid #373447;border-radius:10px;background:linear-gradient(145deg,#1b1b2a,#12141e);color:#c5b9f2;overflow:hidden}
+.car-studio .cs-creative-head{font:9px ui-monospace,monospace;letter-spacing:.12em;color:#a59cc6;padding:3px 4px}
+.car-studio .cs-creative canvas{display:block;width:100%;height:auto;max-height:185px;object-fit:contain;touch-action:auto}
+.car-studio .cs-creative-row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 4px;font-size:11px}
+.car-studio .cs-creative-row button{font:inherit;color:#dcd5ff;border:1px solid #5b527c;background:#302942;border-radius:5px;padding:3px 7px;cursor:pointer}
+.car-studio .cs-creative-row button:hover{background:#423658}
+.car-studio .cs-creative small{display:block;font-size:10px;color:#9592a7;padding:5px 4px 0}
+.car-studio .cs-creative + .cs-motion-toggle{margin-top:0}
+@media(max-width:900px),(max-height:679px){.car-studio .cs-creative{display:none}}
