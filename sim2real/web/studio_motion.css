@@ -1,0 +1,45 @@
+/* Bento + Motion: optional shared visual layer; original CSS, no dependencies. */
+body.car-studio {
+  --cs-bento-border:#363640;
+  --cs-bento-radius:10px;
+  --cs-bento-glow:rgba(164,168,239,.14);
+}
+.car-studio .cs-motion-toggle {
+  display:block; margin-top:auto; width:100%; padding:7px 9px;
+  border:1px solid var(--cs-line); border-radius:7px;
+  background:transparent; color:var(--cs-muted); font:inherit;
+  font-size:11px; text-align:left; cursor:pointer;
+}
+.car-studio .cs-motion-toggle + .cs-rail-footer {margin-top:0}
+.car-studio .cs-motion-toggle:hover {background:var(--cs-hover);color:var(--cs-text)}
+.car-studio .cs-motion-toggle:disabled {cursor:default;opacity:.7}
+.car-studio.cs-motion {background:radial-gradient(ellipse at 70% 0%,#20202b 0%,var(--cs-bg) 48%)}
+.car-studio .cs-logo {background:linear-gradient(135deg,#3b3d55,#24242b)}
+.car-studio .cs-links a[aria-current=page] {background:linear-gradient(90deg,#343447,#292932)}
+.car-studio .cs-glow {position:relative;isolation:isolate;border-radius:var(--cs-bento-radius)!important}
+.car-studio .cs-glow::after {
+  content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
+  border-radius:inherit; opacity:0;
+  background:radial-gradient(220px circle at var(--cs-glow-x,50%) var(--cs-glow-y,50%),var(--cs-bento-glow),transparent 75%);
+  box-shadow:inset 0 0 0 1px rgba(164,168,239,.23);
+}
+.car-studio.cs-motion .cs-glow::after {transition:opacity 180ms ease}
+.car-studio.cs-motion .cs-glow.cs-glow-active::after {opacity:1}
+.car-studio .studio .metric,.car-studio .bt-wheel {background:linear-gradient(145deg,#24242f,#1c1c1f)!important;border-color:var(--cs-bento-border)!important}
+.car-studio .studio .metric-pair strong,.car-studio .bt-wheel strong {font-variant-numeric:tabular-nums}
+.car-studio .studio .workspace,.car-studio .compact-visual>.field-hero-panel {border-radius:var(--cs-bento-radius)!important}
+.car-studio .studio .metric-pair>div:last-child strong {color:#83d7bd}
+.car-studio.cs-motion .cs-links a,.car-studio.cs-motion .cs-motion-toggle {transition:background-color 160ms,color 160ms}
+.car-studio.cs-motion .compact-fold-title::before,.car-studio.cs-motion .fold summary::before {transition:transform 160ms ease}
+.car-studio.cs-motion .compact-help[open]>.compact-help-body,.car-studio.cs-motion .info[open]>.tip {animation:cs-tip-in 160ms ease-out}
+@keyframes cs-tip-in {from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+/* No layout jumps, no movement of control targets or data. */
+.car-studio .bt-wheel:hover {transform:none}
+.car-studio.cs-motion-off .bt-live::before,.car-studio.cs-motion-off .bt-grid .fold-body {animation:none!important}
+.car-studio.cs-motion-off .bt-wheel,.car-studio.cs-motion-off .bt-track>div {transition:none!important}
+@media(max-width:900px){.car-studio .cs-motion-toggle{width:auto;margin:0;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){
+  .car-studio .cs-glow::after {transition:none!important;opacity:0!important}
+  .car-studio .compact-help-body,.car-studio .tip,.car-studio .bt-live::before,.car-studio .bt-grid .fold-body {animation:none!important}
+  .car-studio .cs-links a,.car-studio .cs-motion-toggle,.car-studio .compact-fold-title::before,.car-studio .fold summary::before,.car-studio .bt-wheel,.car-studio .bt-track>div {transition:none!important}
+}

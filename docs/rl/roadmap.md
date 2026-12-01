@@ -67,3 +67,7 @@ Canonical four Sim2Real routes and RL comparison now share original neutral desi
 Validation: unchanged 177 legacy and 22 RL HTML IDs; exact studio_shell.js blob 753e2fa498ceb30d1372c9ac1b67c396dc418f3b compiled and passed 20 mock-DOM assertions (five routes, active navigation, live status node preservation, RL inspector placement, idempotent mount). Network DNS unavailable in the local browser container; complete browser rendering, desktop height and mobile visual regression NOT_RUN. No control backend or firmware changes.
 
 BT10 Motion Telemetry v2: see [bluetooth.md](bluetooth.md) and [ui-design.md](ui-design.md). Archive, metrics, export and motion UI; firmware write/tuning and real validation pending.
+
+Bento + Motion shared visual layer: six canonical workspaces; original presentation-only effects, local motion preference and OS reduced-motion support. See [ui-design.md](ui-design.md). Browser rendering and full regression NOT_RUN.
+
+Verification: exact studio_motion.js blob b2f649db504a8247168923167d18f2735a578dcb compiled and passed 12 mock-DOM checks for default/persisted state, pointer bounds, leave, disable, touch/coarse input, OS override/restore, repeated mount and non-studio exclusion. Three HTML entries preserve IDs and load after studio_shell. Real browser rendering and full regression NOT_RUN.

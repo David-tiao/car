@@ -25,3 +25,12 @@ Implementation: append shared theme after legacy styles, progressively enhance t
 - [Layerwise design](https://layerwise.app/design): motion and UI effects gallery.
 
 Linear remains navigation/layout base; BT10 adds violet/mint indicators, actual-data bars, active receive pulse, hover and disclosure transitions. No simulated live values; prefers-reduced-motion supported. Original CSS/Canvas, no external dependencies or artwork copied. Other workspaces unchanged in this increment.
+
+## Selected Bento + Motion visual direction (2026-12-02)
+
+- [BentoGlow Grid](https://www.framer.com/marketplace/components/bentoglow-grid/): responsive unequal tiles, cursor spotlight and proximity glow; marketplace specifies Limited License, design reference only.
+- [Sesami Dashboard](https://dribbble.com/shots/26240695-Sesami-Dashboard): dashboard hierarchy reference (listing verified; full page not retrievable during review).
+- [BuildWithAngga Bento Grid article](https://buildwithangga.com/tips/5-tren-bento-grid-layout-2026-untuk-graphic-designer-indonesia): asymmetry, premium dark mode, micro-interactions.
+- [Motion examples](https://motion.dev/examples): interaction, navigation and layout transition patterns; no premium source copied.
+
+Shared `studio_motion.css/js` extends the six canonical workspaces while retaining Linear navigation and existing left visual / right data layout. Passive map frames, RL views/metrics and BT10 wheel cards get bounded pointer spotlight; informational disclosures fade, navigation has restrained transitions, and existing BT10 bars/pulse remain data driven. No geometry or numeric animation, moving control targets, new data, external runtime, third-party component copy, or changes to control/safety logic. Motion can be disabled in the rail, saved per browser origin; OS reduced-motion takes precedence, touch does not activate pointer glow. Default page height target unchanged. Actual desktop/mobile visual and hardware regression pending.
