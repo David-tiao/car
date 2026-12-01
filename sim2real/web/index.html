@@ -15,8 +15,7 @@
 <link href="compact_console.css?v=2" rel="stylesheet"/>
 <link rel="stylesheet" href="studio_theme.css?v=1"/>
 <link rel="stylesheet" href="studio_motion.css?v=1">
-<link rel="stylesheet" href="studio_motion_effects.css?v=3">
-<script src="studio_engineering.js?v=1"></script>
+<link rel="stylesheet" href="studio_motion_effects.css?v=2">
 </head>
 <body>
 <div class="app-shell">
@@ -132,7 +131,6 @@
 </div>
 <div class="turn-status"><span class="rotor-dot"></span><strong>原料转盘</strong><span id="turnState">停留 4.0 s</span><span id="turnSummary">停 4.0s → 转 120°（45°/s）</span></div><div class="map-underbar"><span id="mouseCoord">指针坐标：—</span><div class="legend"><span><i class="legend-swatch gray"></i> 灰色车道</span><span><i class="legend-swatch yellow"></i> 禁行</span><span><i class="legend-swatch blue"></i> 启停区</span><span><i class="legend-swatch red"></i> 封锁格</span><span><i class="legend-line"></i> 规划路线</span></div></div>
 </div>
-<div id="cs-sim-progress" class="cs-route-progress" hidden><span>规划行驶进度（SIM，不含对位）</span><progress id="cs-route-bar" max="1" value="0"></progress><output id="cs-route-distance">—</output></div>
 <div class="map-actions"><button class="btn btn-primary" id="planBtn">⌁ 重新计算全局路径</button><button class="btn btn-secondary" id="compareBtn">≋ 对比三种算法</button><button class="btn btn-secondary" id="playBtn">▶ 开始完整任务仿真</button><button class="btn btn-ghost" id="resetBtn">↻ 重置任务</button><button class="btn btn-secondary" id="randomBtn">⊞ 随机放 2 个</button><button class="btn btn-ghost" id="clearBtn">清空障碍</button></div>
 <div aria-live="polite" class="notice" id="notice" role="status"></div><div aria-live="polite" class="compare-results" id="compareResult"></div>
 </div>
@@ -199,7 +197,7 @@
 <script defer src="field_ui_hierarchy.js?v=14.0.0"></script>
 <script defer src="keyboard_mechanism_mapping.js?v=1.4.0"></script>
 <script defer src="keyboard_mechanism_preview.js?v=1.6.0"></script>
-<script defer="" src="app.js?v=13.3.1"></script>
+<script defer="" src="app.js?v=13.3.0"></script>
 <script defer src="test_path_sync.js?v=16.0.0"></script>
 <script defer src="ros_view.js?v=13.0.0"></script><script defer src="monitor_console.js?v=13.0.0"></script>
 <script defer src="test_console.js?v=14.1.0"></script>
@@ -207,7 +205,7 @@
 <script defer src="test_v4_qr_lab.js?v=1.0.0"></script>
 <script defer src="test_stm32_fsm_workbench.js?v=14.1.0"></script>
 <script defer src="keyboard_preview_motion.js?v=2.2.1"></script>
-<script defer src="keyboard_mapping_panel.js?v=2.4.1"></script>
-<script defer src="compact_console.js?v=2"></script><script defer src="studio_shell.js?v=2"></script><script defer src="studio_motion.js?v=3"></script>
+<script defer src="keyboard_mapping_panel.js?v=2.4.0"></script>
+<script defer src="compact_console.js?v=2"></script><script defer src="studio_shell.js?v=2"></script><script defer src="studio_motion.js?v=2"></script>
 </body>
 </html>

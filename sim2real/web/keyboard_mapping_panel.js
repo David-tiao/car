@@ -138,7 +138,6 @@
     twinStatus.className='keyboard-twin-status';
     const twinStats=$('div',twinPanel,'直通位姿：— · 实际订阅速度：—');
     twinStats.className='keyboard-twin-stats';
-    const vectorHint=$('p',twinPanel,'地图紫色箭头：新鲜 ROS2 订阅速度的平移方向（MOCK），不是实际轨迹或制动距离。');vectorHint.className='cs-vector-hint';
     // Preserve the subscribed ROS2 position preview as-is.
     controls.after(twinPanel);
     if(!window.CarMechanismPreview)
@@ -228,9 +227,6 @@
         forward.setAttribute('d','M -6,-15 L 0,-22 L 6,-15 Z');
         forward.setAttribute('fill','#fff');
         car.append(forward);
-        const vector=document.createElementNS(svgNS,'path');
-        vector.id='keyboardMockVelocityArrow';vector.setAttribute('class','cs-velocity-arrow');vector.setAttribute('fill','none');vector.setAttribute('pointer-events','none');
-        car.append(vector);
         // Decorative CAD-derived tray / lift / gripper follows the local
         // MOCK chassis; controls never enter a ROS2 or STM32 endpoint.
         mechanism.attachMap(car);
@@ -265,15 +261,9 @@
       const angle=90-shown.yaw_rad*180/Math.PI;
       mockLayer.querySelector('#keyboardMockChassisBody')?.setAttribute(
         'transform',`translate(${fx(shown.x_m).toFixed(3)} ${fy(shown.y_m).toFixed(3)}) rotate(${angle.toFixed(3)})`);
-      paintVelocityArrow();
       const text=mockLayer.querySelector('#keyboardMockChassisCaption');
       text?.setAttribute('x',String(fx(shown.x_m)+24));
       text?.setAttribute('y',String(fy(shown.y_m)-23));
-    }
-    function paintVelocityArrow(){
-      const arrow=mockLayer?.querySelector('#keyboardMockVelocityArrow');if(!arrow)return;
-      const d=routeMode==='local_ros2'&&!mockResetInProgress&&!document.hidden?window.CarStudioViz?.velocityArrow(motionSnapshot,performance.now()-motionReceivedAt)||'':'';
-      if(arrow.getAttribute('d')!==d)arrow.setAttribute('d',d);
     }
     function animateMock(frameNow) {
       // Frame timestamp is shared by all mechanism projections; it is
@@ -285,7 +275,6 @@
         renderMockPose(window.CarKeyboardPreviewMotion.predict(
           motionSnapshot, performance.now()-motionReceivedAt));
       }
-      if(!motionSnapshot||mockResetInProgress||document.hidden)paintVelocityArrow();
       if(!disposed)requestAnimationFrame(animateMock);
     }
     async function refreshMotion() {
