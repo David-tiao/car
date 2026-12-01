@@ -10,6 +10,8 @@ import time
 from machine import UART
 import config as C
 
+BUILD_ID = 'CL-H7P-OMV5-R2'
+
 
 class SerialLink:
     _SIMPLE = {
