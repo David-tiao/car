@@ -6,7 +6,8 @@
     ['/test','测试','M6 2v5L3 13q0 2 2 2h6q2 0 2-2L10 7V2 M5 2h6 M5 11h6'],
     ['/real','实车监控','M1 8h3l2-5 4 10 2-5h3'],
     ['/keyboard','键盘映射','M2 4h12v8H2z M5 7h.1 M8 7h.1 M11 7h.1 M5 9h6'],
-    ['/rl_compare.html','策略对比','M3 13V8 M8 13V3 M13 13V5']
+    ['/rl_compare.html','策略对比','M3 13V8 M8 13V3 M13 13V5'],
+    ['/bluetooth.html','蓝牙调试','M8 1v14l4-4-8-6 M8 1l4 4-8 6']
   ];
   function el(tag, cls, text) {
     const n=document.createElement(tag);
@@ -23,7 +24,7 @@
     // Legacy direct keyboard.html is a separate feedback-only tool.
     if(!isRL&&!document.querySelector('.compact-workspace'))return;
     body.classList.add('car-studio');
-    const current=isRL?'/rl_compare.html':'/'+(window.CarWebMode?.mode||'sim');
+    const current=shell.dataset.workspace==='bluetooth'?'/bluetooth.html':isRL?'/rl_compare.html':'/'+(window.CarWebMode?.mode||'sim');
     const rail=el('nav','cs-rail');rail.setAttribute('aria-label','Car Studio 工作区');
     const brand=el('div','cs-brand');brand.append(el('span','cs-logo','CS'),el('span','','Car Studio'));
     const group=el('div','');group.append(el('div','cs-nav-label','工作区'));

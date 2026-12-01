@@ -11,3 +11,5 @@
 | [URDF V0.1 审查模型](../../algorithm/rl/robot_description/README.md) | 仅供拓扑审查，不可用于正式训练或控制 |
 
 现阶段只进行架构、数据合同和验收设计；真实 CAD 未收到，物理模型、完整 HRL 和实车均 NOT_RUN。不得将继承的 OpenMV 版本部署说明误当作新 RL 变体的硬件授权。
+
+- [BT10 蓝牙调试](bluetooth.md)：只读协议与验收。
