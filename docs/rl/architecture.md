@@ -59,3 +59,7 @@ flowchart TD
 复用现有 dev.py / robot_interface.py 的离线入口；新代码按需求渐增，不复制通用算法。先拟定 simulation (物理环境)、skills (技能合同和策略包装)、mission (高层协调)、evaluation (评估/回放)、deployment (观测和推理、安全接口) 职责，真实目录待逐项实现；模型描述继续使用 robot_description。训练保存权重、观测/动作 schema、归一化参数、配置、环境/模型版本和校验哈希。部署严格匹配这些字段；先 shadow mode 输出候选动作，不发运动指令。任何实际控制前独立验收通信、命令有效期、ACK/完成区别、失联停机和急停，不连接未授权运动通道。
 
 所有方案均为设计草案；真实 CAD、物理模型、HRL 高层、技能训练、实车运行未实现或未验收。
+
+## Implemented offline increment
+
+`algorithm/rl/mission.py` provides a post-QR offline mission coordinator and immutable skill request/feedback. It mirrors the 30-action firmware task order; mechanical steps first request ALIGN then PICK/PLACE/STACK, routes use NAVIGATE. Feedback source must be SIM_MOCK and match current run/task/skill; invalid/unconfirmed failure latches the mission. External execution and timeout clock are not implemented (explicit stop event only). No scan, physical confirmation, actual planner/actuator or RL high-level policy. `comparison.py` compares traditional and PPO on the unchanged RL-001 environment; it is not an integrated mission comparison. See roadmap for commands and validation boundary.

@@ -76,6 +76,12 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor")
     sub.add_parser("test")
+    comp = sub.add_parser("compare")
+    comp.add_argument("--model", type=Path, required=True)
+    comp.add_argument("--episodes", type=int, default=100)
+    comp.add_argument("--seed", type=int, default=20000)
+    comp.add_argument("--out", type=Path, required=True)
+    sub.add_parser("mission-test")
     train = sub.add_parser("train")
     train.add_argument("--out", type=Path, required=True)
     train.add_argument("--steps", type=int, default=10000)
@@ -84,6 +90,15 @@ def main():
     evaluate.add_argument("--model", type=Path, required=True)
     evaluate.add_argument("--episodes", type=int, default=20)
     args = parser.parse_args()
+    if args.command == "mission-test":
+        import unittest
+        from test_mission import MissionTests
+        result = unittest.TextTestRunner(verbosity=2).run(
+            unittest.defaultTestLoader.loadTestsFromTestCase(MissionTests))
+        return 0 if result.wasSuccessful() else 1
+    if args.command == "compare":
+        from comparison import compare
+        return compare(make_env, args.model, args.episodes, args.seed, args.out)
     if args.command == "doctor":
         return doctor()
     if args.command == "test":

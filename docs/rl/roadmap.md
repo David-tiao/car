@@ -8,7 +8,7 @@
 | RL-002A | CAD 资产 | 机械组交付 | Pack and Go + STEP；原始哈希、完整装配清单、无缺件 | BLOCKED：等待 CAD |
 | RL-002B | 正式机器人描述 | 002A | URDF/Xacro + visual/collision meshes；真实质量/惯量、TF、关节轴、零位、限位；RViz 人工确认 | NOT_RUN |
 | RL-002C | 物理仿真 | 002B | MJCF 整车、麦轮接触、场地、物料、执行器及传感器；前进/横移/旋转、制动、接触与夹持对照 | NOT_RUN |
-| RL-003A | 技能合同/任务布局 | 可并行，规则待核验 | 合法 option、状态/动作/终止合同、错误路径、规则 FSM 专家基线 | DESIGN |
+| RL-003A | 技能合同/任务布局 | 可并行，规则待核验 | 合法 option、状态/动作/终止合同、错误路径、规则 FSM 专家基线 | OFFLINE UNIT PASS; integration pending |
 | RL-003B | 导航训练 | 002C + 003A | 传统控制基线、PPO 主线、SAC 对照；同场景/种子、速度及碰撞指标 | NOT_RUN |
 | RL-004 | 对位、抓放、码垛技能 | 002C + 003A | 先专家 FSM/BC 可选，再 RL 优化；前后观测和真实完成语义 | NOT_RUN |
 | RL-005 | 高层 HRL | 003B + 004 | 冻结技能；高层合法 option 训练、完整两批任务和返航；与固定规则调度对照 | NOT_RUN |
@@ -29,3 +29,9 @@
 每次实验记录源码 SHA、CAD/MJCF 哈希、策略/配置版本、依赖、种子、环境类型、训练曲线、评估数据、失败原因与实际命令。复用 TensorBoard；产物留独立 artifact 目录。正式部署另记录 ARM64 推理 P50/P95/P99 延迟、观测年龄、通信丢包、故障注入、停车距离。高风险硬件验证需独立复核及用户授权；仿真不替代实车。
 
 本次仅文档规划，未创建虚假的实现目录、未安装工具、未导入 CAD、未启动训练、未改固件。后续每个开发单元先核验依赖、变更和测试，再更新记录。
+
+## RL-003A offline software increment
+
+Added post-QR mission coordinator and skill request/feedback contract mirroring the firmware 30-action plan (not a physical controller). QR parser accepts color digits 1–6, position digits 1–3, distinct within each group and matching color sets between batches, consistent with Race_ParseTask. Navigation/align/pick/place/stack requests are mock-only; confirmed feedback must match current request. No hardware backend or learned high-level policy. The comparison runs traditional goal-seeking versus existing PPO on the unchanged SIM_SMOKE environment with matched evaluation seeds, records per-episode outcome, reward, steps, model SHA256 and summary JSON. This is a navigation comparison, not an HRL or physics result. Default comparison seed 20000 differs from earlier evaluation seed 10000; no training or comparison executed by this remote edit. Run `python algorithm/rl/dev.py mission-test` and `python algorithm/rl/dev.py compare --model PATH/policy.zip --episodes 100 --seed 20000 --out PATH/compare.json` (fresh output file; existing parent directory). Keep model metadata.json beside policy.zip. Source parity tests, complete skill execution and CAD/MuJoCo remain pending.
+
+Validation: 9/9 standalone Python unit tests PASS and py_compile PASS for mission.py, comparison.py and test_mission.py in the assistant sandbox; their Git blob hashes and the unchanged robot_interface.py hash match the prepared remote tree. Includes 30 tasks/54 mock skill requests, same-color stacking, invalid QR, running/unconfirmed/stale/REAL feedback rejection, explicit stop and traditional action norm. The complete comparison and CLI integration remain NOT_RUN (Gymnasium/SB3 and the user's saved PPO model unavailable here); no physical tests. Firmware parity by source review only, not exhaustive C/Python equivalence testing.
