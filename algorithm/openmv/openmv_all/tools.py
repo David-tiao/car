@@ -1053,11 +1053,20 @@ class Panel:
         self.lcd = None
         self.signature = None
         if C.LCD_ENABLED:
+            import gc
             import image
             import display
-            self.lcd = display.SPIDisplay(width=C.LCD_WIDTH, height=C.LCD_HEIGHT)
+            # H7 Plus / OpenMV 5.0: match the successful on-board LCD test.
+            # The task display is updated only when its content changes.
+            gc.collect()
+            print('LCD SPI INIT: refresh=30 triple_buffer=False')
+            self.lcd = display.SPIDisplay(width=C.LCD_WIDTH, height=C.LCD_HEIGHT,
+                                          refresh=30, triple_buffer=False)
+            print('LCD SPI INIT OK')
             self.lcd.backlight(C.LCD_BACKLIGHT)
+            print('LCD BACKLIGHT OK')
             self.canvas = image.Image(C.LCD_WIDTH, C.LCD_HEIGHT, image.RGB565)
+            print('LCD CANVAS OK')
 
     def _text(self, x, y, value, color, scale=1):
         # Keep long status names inside the display, including MATERIAL.
@@ -1071,7 +1080,9 @@ class Panel:
     def check(self):
         if self.lcd is not None:
             # Exercise the actual display write path before the UART announces READY.
+            print('LCD BOOT DRAW/WRITE')
             self.update(Mission(), 'BOOT')
+            print('LCD BOOT WRITE OK')
 
     def update(self, job, state):
         groups = tuple(job.groups) if job.groups else ()
