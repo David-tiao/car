@@ -1,6 +1,10 @@
 # 工创智能搬运小车 · 项目技术文档总入口
 
-## Car-linux 当前入口（优先阅读）
+## Car-linux-RL 当前入口（本 RL 分支优先）
+
+[强化学习研发总入口](rl/README.md) · [开源工具与 CAD 转换](rl/environment.md) · [HRL 架构](rl/architecture.md) · [研发路线与验收](rl/roadmap.md)。下方原 Car-linux 入口及历史文档仅用于继承模块参考，不代表 RL 新硬件部署已完成。
+
+## Car-linux 当前入口（继承版本参考）
 [STM32F4](../STM32F4/README.md) · [唯一正式 OpenMV 四文件](../algorithm/openmv/openmv_all/) · [部署](../algorithm/openmv/docs/README.md) · [最小标定](../STM32F4/docs/CAR_LINUX_CALIBRATION.md) · [联合测试](../STM32F4/docs/CAR_LINUX_JOINT_TEST.md) · [现行 V4 协议](../algorithm/openmv/docs/CAR_LINUX_V4_PROTOCOL.md)。下文是原整仓历史资料，不作为本分支部署指引。
 
 > 文档快照：2026-11-22（Asia/Singapore）。对照仓库 `David-tiao/car`、`main@1a7a696b7609585b94618f1284fd5c3120300039`。这一 SHA 是**记录时的审计基线**，不是永久最新版本。全部条目以同一基线的源码、测试、Git 提交和模块文档为依据；没有现场证据的事项不标记“实机通过”。
