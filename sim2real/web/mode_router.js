@@ -63,10 +63,15 @@
       a.append(strong, small);
       links.append(a);
     }
+    const compareLink = document.createElement('a');
+    compareLink.href = '/rl_compare.html';
+    compareLink.textContent = 'RL 对比实验 · 离线评估 / 轨迹回放';
+    compareLink.style.marginTop = '8px';
+    nav.append(top, links, compareLink);
     const note = document.createElement('p');
     note.className = 'car-mode-caption';
     note.textContent = descriptions[mode][2];
-    nav.append(top, links, note);
+    nav.append(note);
     if (mode !== 'sim') {
       for (const element of document.querySelectorAll('#manualHub button, #manualHub input')) {
         element.disabled = true;

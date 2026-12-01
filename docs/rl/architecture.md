@@ -63,3 +63,5 @@ flowchart TD
 ## Implemented offline increment
 
 `algorithm/rl/mission.py` provides a post-QR offline mission coordinator and immutable skill request/feedback. It mirrors the 30-action firmware task order; mechanical steps first request ALIGN then PICK/PLACE/STACK, routes use NAVIGATE. Feedback source must be SIM_MOCK and match current run/task/skill; invalid/unconfirmed failure latches the mission. External execution and timeout clock are not implemented (explicit stop event only). No scan, physical confirmation, actual planner/actuator or RL high-level policy. `comparison.py` compares traditional and PPO on the unchanged RL-001 environment; it is not an integrated mission comparison. See roadmap for commands and validation boundary.
+
+Comparison UI: `sim2real/web/rl_compare.html` and `rl_compare.js` consume local `compare` reports. No connection to execution topics or APIs; legacy report metrics only, v2 trace replay. See roadmap for commands and test status.

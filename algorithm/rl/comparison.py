@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import statistics
 
-from robot_interface import FIELD, SCHEMA
+from robot_interface import FIELD, SCHEMA, DT
 
 
 def traditional(obs):
@@ -41,13 +41,17 @@ def compare(make_env, model_path, episodes, seed, out):
                 obs, _ = env.reset(seed=seed+i)
                 total = 0.
                 steps = 0
+                goal = list(env.goal)
+                trace = [[env.pose.x, env.pose.y, env.pose.yaw]]
                 while True:
                     action = traditional(obs) if name == "traditional" else model.predict(obs, deterministic=True)[0]
                     obs, reward, terminated, truncated, info = env.step(np.asarray(action, dtype=np.float32))
                     total += reward
                     steps += 1
+                    trace.append([env.pose.x, env.pose.y, env.pose.yaw])
                     if terminated or truncated:
                         results.append(dict(policy=name, seed=seed+i, steps=steps, reward=total,
+                                            goal=goal, trajectory=trace,
                                             outcome="success" if info["is_success"] else
                                             "outside" if info["outside"] else "timeout"))
                         break
@@ -64,6 +68,7 @@ def compare(make_env, model_path, episodes, seed, out):
                              mean_success_steps=statistics.mean(r["steps"] for r in successes) if successes else None,
                              mean_return=statistics.mean(r["reward"] for r in rows))
     report = dict(schema=SCHEMA, source="SIM_SMOKE", real_motion=False,
+                  report_version=2, field_size_m=FIELD, dt_s=DT,
                   model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                   episodes_per_policy=episodes, seed_start=seed, summary=summary, episodes=results)
     with Path(out).open("x", encoding="utf-8") as f:
