@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from policy_contract import vector
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = Path(__file__).resolve().parent
@@ -61,7 +62,7 @@ class Session:
             if self.process is not None:
                 raise ValueError("A worker is already active")
             mode = payload.get("mode")
-            if mode not in ("train", "evaluate", "view", "check", "demo", "benchmark"):
+            if mode not in ("train", "evaluate", "view", "check", "demo", "benchmark", "inspect", "infer", "export"):
                 raise ValueError("Unknown mode")
             steps, seed, episodes = (payload.get("steps", 300000), payload.get("seed", 42),
                                      payload.get("episodes", 100))
@@ -69,19 +70,24 @@ class Session:
                 2048 <= steps <= 1000000 and 0 <= seed <= 2147483500 and 1 <= episodes <= 100):
                 raise ValueError("Invalid training budget, seed or episode count")
             policy = None
-            if mode in ("evaluate", "benchmark") or (mode in ("view", "demo") and payload.get("policy")):
+            if mode in ("evaluate", "benchmark", "inspect", "infer", "export") or (mode in ("view", "demo") and payload.get("policy")):
                 policy = self.policy(payload.get("policy"))
             if mode in ("evaluate", "benchmark"):
                 prior = read_json(policy.parent/"config.json") or {}
                 trained_seed = prior.get("seed")
                 if isinstance(trained_seed, int) and seed <= trained_seed < seed + episodes:
                     raise ValueError("Evaluation seed range overlaps training seed")
+            observation = vector(payload.get("observation"), 19) if mode == "infer" else None
             directory = self.root/("run-"+secrets.token_hex(8))
             directory.mkdir(mode=0o700)
             (directory/"config.json").write_text(json.dumps({"mode": mode, "steps": steps,
                 "seed": seed, "episodes": episodes, "policy": payload.get("policy"),
-                "python": sys.executable}, indent=2), encoding="utf-8")
-            if mode in ("train", "evaluate", "demo", "benchmark"):
+                "python": sys.executable, "observation": observation}, indent=2), encoding="utf-8")
+            if mode in ("inspect", "infer", "export"):
+                cmd = [sys.executable, "-u", str(HERE/"model_lab.py"), mode, "--directory", str(directory)]
+                if observation is not None:
+                    cmd.extend(["--observation", json.dumps(observation)])
+            elif mode in ("train", "evaluate", "demo", "benchmark"):
                 cmd = [sys.executable, "-u", str(HERE/"ui_worker.py"), mode,
                        "--directory", str(directory), "--steps", str(steps),
                        "--seed", str(seed), "--episodes", str(episodes)]
@@ -151,6 +157,12 @@ class Session:
                     result["log"] = f.read().decode("utf-8", errors="replace")
             return result
 
+    def model_data(self):
+        with self.lock:
+            self.refresh()
+            value = read_json(self.directory/"model_report.json") if self.directory else None
+            return {"run": self.directory.name if self.directory else None, "state": self.state, "data": value}
+
     def scene_data(self, replay=False):
         with self.lock:
             self.refresh()
@@ -190,6 +202,8 @@ def handler(session, port, token):
                 return self.reply(403, {"error": "Local console only"})
             if self.path == "/api/status":
                 return self.reply(200, session.snapshot())
+            if self.path == "/api/model":
+                return self.reply(200, session.model_data())
             if self.path == "/api/scene":
                 return self.reply(200, session.scene_data())
             if self.path == "/api/replay":

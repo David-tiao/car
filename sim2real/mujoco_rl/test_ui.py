@@ -73,6 +73,17 @@ class SessionTest(unittest.TestCase):
             finally:
                 session.close()
 
+    def test_model_jobs_require_local_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Session(Path(tmp))
+            try:
+                for mode in ("inspect","infer","export"):
+                    with self.assertRaises(ValueError):
+                        session.start({"mode":mode,"policy":"../../bad"})
+                self.assertIsNone(session.model_data()["data"])
+            finally:
+                session.close()
+
     def test_instance_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             session = Session(Path(tmp))

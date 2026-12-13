@@ -50,9 +50,47 @@ async function pollScene(){try{
 }catch(e){liveFrame=null;if(!replaying)showFrame(null);}
 finally{setTimeout(pollScene,100);}}
 pollScene();
+const obsNames=["target_dx (m)","target_dy (m)","target_dz (m)","base_vx (m/s)","base_vy (m/s)","yaw_rate (rad/s)","sin_yaw","cos_yaw","lift (m)","lift_velocity (m/s)","jaw_left (m)","jaw_right (m)","jaw_left_velocity (m/s)","jaw_right_velocity (m/s)","virtual_latch (0/1)","cube_vx_world (m/s)","cube_vy_world (m/s)","cube_vz_world (m/s)","cube_height_world (m)"];
+const obsDefaults=[.2,0,-.005,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,.025];
+const obsInputs=obsNames.map((name,i)=>{const label=document.createElement("label"),input=document.createElement("input");label.textContent=i+" · "+name;input.type="number";input.step="any";input.value=obsDefaults[i];label.append(input);$("obsFields").append(label);return input;});
+let inspected=null,modelSeen=null;
+function heatmap(){
+ const layer=inspected?.parameters[Number($("weightLayer").value)],c=$("weightMap"),x=c.getContext("2d");
+ x.clearRect(0,0,c.width,c.height);if(!layer)return;
+ const vals=layer.shape.length===2?layer.values:[layer.values],nr=vals.length,nc=vals[0].length,abs=Math.max(Math.abs(layer.min),Math.abs(layer.max),1e-12);
+ for(let r=0;r<nr;r++)for(let k=0;k<nc;k++){const v=vals[r][k]/abs,t=Math.abs(v);x.fillStyle=v>=0?"rgb("+Math.round(240-180*t)+","+Math.round(240-110*t)+",245)":"rgb(245,"+Math.round(240-180*t)+","+Math.round(240-180*t)+")";x.fillRect(k*c.width/nc,r*c.height/nr,c.width/nc+.2,c.height/nr+.2);}
+ $("weightStats").textContent=layer.name+" · "+layer.shape.join(" × ")+" · n="+layer.count+" · mean "+fmt(layer.mean,5)+" · std "+fmt(layer.std,5)+" · scale ±"+fmt(abs,5);
+}
+$("weightLayer").onchange=heatmap;
+function clearModel(){
+ inspected=null;modelSeen=null;$("weightLayer").replaceChildren();heatmap();
+ for(const id of ["paramTotal","paramActor","paramCritic"])$(id).textContent="—";
+ $("weightStats").textContent="暂无权重数据";$("architecture").textContent="";$("inference").textContent="暂无推理结果";$("exportReport").textContent="尚未导出";
+}
+$("modelPolicy").onchange=clearModel;
+function showModel(r){
+ const m=r.data;if(!m||m.policy_run!==$("modelPolicy").value)return;
+ if(m.mode==="inspect"){
+   inspected=m;$("paramTotal").textContent=m.total;$("paramActor").textContent=m.actor;$("paramCritic").textContent=m.critic;
+   $("architecture").textContent=m.architecture;$("weightLayer").replaceChildren(...m.parameters.map((l,i)=>new Option(l.group+" / "+l.name,String(i))));heatmap();
+ }else if(m.mode==="infer"){
+   $("inference").textContent=JSON.stringify({policy_sha256:m.policy_sha256,action:m.action,simulation_targets:m.simulation_targets},null,2);
+ }else if(m.mode==="export"){
+   $("exportReport").textContent=JSON.stringify({status:m.status,directory:m.directory,samples:m.samples,max_abs_error:m.max_abs_error,atol:m.atol,latency_ms_p50:m.latency_ms_p50,latency_ms_p95:m.latency_ms_p95,policy_sha256:m.policy_sha256},null,2);
+ }
+ $("modelStatus").textContent=m.mode+" · "+m.scope+" · "+m.policy_run+" · "+m.policy_sha256.slice(0,12);
+}
+async function pollModel(){
+ try{const res=await fetch("/api/model",{cache:"no-store"});if(!res.ok)throw Error("HTTP");const r=await res.json();if(r.data&&r.run!==modelSeen&&r.data.policy_run===$("modelPolicy").value){modelSeen=r.run;showModel(r);}}
+ catch(e){$("modelStatus").textContent="模型报告读取失败";}
+ finally{setTimeout(pollModel,1500);}
+}
+pollModel();
 function controls(){
-  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
+  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;
+  if(!$("modelPolicy").value)for(const id of ["inspectModel","inferModel","exportModel"])$(id).disabled=true;
+  for(const input of obsInputs)input.disabled=busy||pending;
   if(!$("benchPolicy").value)$("benchmark").disabled=true;
   if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;$("nativePlay").disabled=true;}
 }
@@ -105,6 +143,12 @@ function render(s){
   if(Array.from(bs.options).map(o=>o.value).join()!==choices.map(r=>r.id).join()){
     bs.replaceChildren(...choices.map(r=>new Option(r.id,r.id)));if(choices.some(r=>r.id===bp))bs.value=bp;
   }
+  const ms=$("modelPolicy"),mp=ms.value;
+  if(Array.from(ms.options).map(o=>o.value).join()!==choices.map(r=>r.id).join()){
+    ms.replaceChildren(...choices.map(r=>new Option(r.id,r.id)));if(choices.some(r=>r.id===mp))ms.value=mp;
+    if(ms.value!==mp)clearModel();
+  }
+  if(["inspect","infer","export"].includes(s.mode)&&["RUNNING","STOPPING","FAILED","STOPPED"].includes(s.state))$("modelStatus").textContent=s.mode+" · "+s.state+" · 详见运行日志";
   renderBenchmark(s.mode==="benchmark"?s.benchmark:s.runs.find(r=>r.benchmark)?.benchmark);
   $("runRows").replaceChildren(...s.runs.map(r=>{const tr=document.createElement("tr");for(const v of [r.id,r.config.mode,r.config.seed,r.config.steps,r.policy?"policy.zip":"—"]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
   const e=s.evaluation||s.runs.find(r=>r.evaluation)?.evaluation;
@@ -127,6 +171,15 @@ $("start").onclick=()=>{returnLive();command("/api/start",config("train"));};
 $("demo").onclick=()=>{returnLive();command("/api/start",config("demo"));};
 $("check").onclick=()=>command("/api/start",config("check"));
 $("preview").onclick=()=>command("/api/start",config("view"));
+function modelCommand(mode,extra={}){
+ $("modelStatus").textContent=mode+" · 请求中";
+ if(mode==="infer")$("inference").textContent="计算中";
+ if(mode==="export")$("exportReport").textContent="导出与校验中";
+ command("/api/start",{...config(mode),policy:$("modelPolicy").value,...extra});
+}
+$("inspectModel").onclick=()=>modelCommand("inspect");
+$("inferModel").onclick=()=>{if(obsInputs.some(i=>i.value.trim()===""||!Number.isFinite(Number(i.value)))){alert("请输入19个有限数值");return;}modelCommand("infer",{observation:obsInputs.map(i=>Number(i.value))});};
+$("exportModel").onclick=()=>modelCommand("export");
 $("benchmark").onclick=()=>command("/api/start",{...config("benchmark"),policy:$("benchPolicy").value,seed:Number($("benchSeed").value),episodes:Number($("benchN").value)});
 $("evaluate").onclick=()=>command("/api/start",{...config("evaluate"),policy:$("policy").value});
 $("play").onclick=()=>{returnLive();document.querySelector('nav button[data-page="train"]').click();command("/api/start",{...config("demo"),policy:$("policy").value});};

@@ -1,4 +1,4 @@
-# CAR RL Console / V0.3
+# CAR RL Console / V0.4
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -96,3 +96,35 @@ checks), test_ui.py (stdlib lifecycle/guard), node --check UI JS. Host MuJoCo
 benchmark, UI E2E, convergence and real robot remain NOT_RUN.
 
 V0.3 report guard: active benchmark never shows a prior run while loading; report identifies policy run and hash; cancellation/error flushes completed individual samples. JS syntax and direct DOM references verified; Python tests supplied but not executed in the authoring environment.
+
+## Model and deployment lab V0.4
+
+Explicit inspect/infer/export jobs share the existing single worker lifecycle.
+Select a trusted completed local UI training run, no uploaded checkpoints or
+arbitrary paths. Inspection reads actual actor/critic/other tensors, reports
+counts/statistics and displays a selectable matrix heatmap. Offline inference
+uses an editable named 19-element simulation state, deterministic PPO predict,
+then maps the five clipped actions into body-frame simulation targets. The
+virtual latch and true cube state cannot be assumed available on real CAR.
+
+Export follows SB3 2.6 export documentation (https://stable-baselines3.readthedocs.io/en/v2.6.0/guide/export.html)
+and PyTorch torch.onnx.export docs, with explicit action clipping and legacy
+exporter selection where supported. Optional requirements-export.txt: review
+resolver plan and shared environment impact before any install; no automatic
+install. Fixed float32 [1,19] -> [1,5], opset 17; graph check, CPU ORT parity
+against deterministic SB3 over up to 256 actual simulated states and 64
+synthetic vectors; max absolute error <=1e-5. Exported model is only considered
+verified when manifest.json is written. Timings are local inference calls,
+not Pi5 latency or an end-to-end control cycle. Bundle contains policy.onnx,
+contract.json, vectors.json, manifest.json, offline_infer.py, policy_contract.py.
+Copy a verified bundle to Pi5 via an operator-controlled transfer, then run
+in an existing compatible NumPy/ORT environment:
+`python /actual/bundle/offline_infer.py /actual/bundle`.
+No ROS publication, GPIO, serial, auto-copy or physical movement. Hash checks
+are local integrity, not cryptographic authentication; only use trusted bundles.
+No full closed-loop ONNX validation or actual deployment acceptance yet.
+
+Verification: python test_policy_contract.py, python test_ui.py, node --check
+ui/ui.js; inspect trusted trained model, run offline inference, export and
+repeat vector verification on x86 and ARM64. Actual SB3/ONNX and browser E2E
+NOT_RUN at authoring. Reports and bundles remain in local per-run output.
