@@ -102,9 +102,11 @@ function traceGraph(id,rows,keys,colors,unit){
 async function pollStm32(){
  try{
   const res=await fetch("/api/stm32",{cache:"no-store"});if(!res.ok)throw Error("HTTP");const r=await res.json();
+  if(!r.data&&r.run!==stm32Seen){stm32Seen=null;for(const id of ["motorChart","servoChart","pwmChart","liftChart"]){const c=$(id);c.getContext("2d").clearRect(0,0,c.width,c.height);}$("stm32Report").textContent="等待本次抓取演示完成";}
   if(r.data&&r.run!==stm32Seen){stm32Seen=r.run;const d=r.data,rows=d.preview;
    traceGraph("motorChart",rows,["lf_feedback_pps","rf_feedback_pps","lb_feedback_pps","rb_feedback_pps"],["#818cf8","#34d399","#fbbf24","#f87171"],"pulse/s");
    traceGraph("servoChart",rows,["servo1_target_deg","servo1_equivalent_deg"],["#818cf8","#34d399"],"deg");
+   traceGraph("pwmChart",rows,["servo1_target_pwm_us"],["#fbbf24"],"us");
    traceGraph("liftChart",rows,["lift_relative_mm","lift_target_relative_mm"],["#818cf8","#34d399"],"mm");
    const {preview,...meta}=d;$("stm32Report").textContent=JSON.stringify(meta,null,2);
   }

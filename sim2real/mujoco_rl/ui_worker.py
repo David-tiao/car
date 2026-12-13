@@ -100,7 +100,7 @@ def demonstrate(directory, seed, stopped, model_path=None, profile="nominal"):
             frames.append(frame)
             write_json(directory/"scene.json", frame)
             if done or truncated:
-                save_trace(directory,samples)
+                save_trace(directory,samples,source,profile,seed)
                 write_json(directory/"replay.json", {"version": 1, "source": source,
                            "dt": env.model.opt.timestep * env.frame_skip,
                            "frames": frames, "success": info["is_success"],

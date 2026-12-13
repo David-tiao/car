@@ -89,7 +89,7 @@ def build_rows(samples):
             rows.append(row)
     return rows
 
-def save_trace(directory,samples):
+def save_trace(directory,samples,controller_source,profile,seed):
     from scene import write_json
     rows=build_rows(samples)
     if not rows:
@@ -112,6 +112,7 @@ def save_trace(directory,samples):
             stream.write("{%d,{%s},%d,%d},\n"%(row["time_ms"],counts,row["lift_equivalent_steps"],row["servo1_target_pwm_us"]))
         stream.write("};\n#define CAR_SIM_FRAME_COUNT (sizeof(car_sim_frames)/sizeof(car_sim_frames[0]))\n#endif\n")
     result={"source":"MUJOCO_SIM_ESTIMATED","scope":"OFFLINE_ONLY","firmware_reference":SOURCE_REV,
+            "run":directory.name,"controller_source":controller_source,"domain_profile":profile,"seed":seed,
             "rows":len(rows),"physics_ms":5,"encoder_reconstruction_ms":1,"preview_ms":50,
             "pulse_per_m":PULSE_PER_M,"wheel_order":WHEELS,"encoder_direction":ENC_DIR,
             "csv":str(path),"fixture":str(header),"preview":preview,

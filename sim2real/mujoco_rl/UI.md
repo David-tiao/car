@@ -183,3 +183,5 @@ contains compact 50 ms snapshots for offline host fixtures (not 1 ms input).
 UI plots completed latest demo; report paths local. No generated data committed.
 Tests: python test_stm32_trace.py, source JS checks, MuJoCo demo acceptance
 and host integration pending. No dependencies added.
+
+V0.6 trace metadata identifies run, controller source, profile and seed. PWM target has its own plot; current run only. No historical result silently substituted. Source JS parse and DOM checks passed; local Python/Keil/MuJoCo tests not run.
