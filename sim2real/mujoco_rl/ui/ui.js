@@ -19,24 +19,41 @@ function graph(id, values, color, bounds){
   if(values.length===1){const [a,b]=pos(values[0],0);x.fillStyle=color;x.fillRect(a-2,b-2,4,4);}
   x.fillStyle="#a1a1aa";x.fillText("最近 "+values.length+" 回合",45,h-5);
 }
-function scene(p){
-  const c=$("scene"),x=c.getContext("2d"),w=c.width,h=c.height,s=(h-40)/2.4,ox=(w-2.4*s)/2,oy=h-20;
-  x.clearRect(0,0,w,h);x.strokeStyle="#3f3f46";
-  for(let i=0;i<=12;i++){x.beginPath();x.moveTo(ox+i*.2*s,20);x.lineTo(ox+i*.2*s,oy);x.stroke();x.beginPath();x.moveTo(ox,oy-i*.2*s);x.lineTo(ox+2.4*s,oy-i*.2*s);x.stroke();}
-  if(!p){$("pose").textContent="等待实际 MuJoCo 状态";return;}
-  const px=v=>ox+v[0]*s,py=v=>oy-v[1]*s;
-  x.save();x.translate(px(p.base),py(p.base));x.rotate(-p.yaw);
-  x.fillStyle="#818cf8";x.fillRect(-.12*s,-.09*s,.24*s,.18*s);
-  x.fillStyle="#71717a";for(const a of [-.093,.093])for(const b of [-.11,.11])x.fillRect((a-.04)*s,(b-.015)*s,.08*s,.03*s);
-  x.strokeStyle="#fbbf24";x.lineWidth=3;const jaw=.055-p.jaw;
-  for(const j of [-jaw,jaw]){x.beginPath();x.moveTo(.145*s,j*s);x.lineTo(.235*s,j*s);x.stroke();}x.restore();
-  x.fillStyle=p.latched?"#34d399":"#f87171";x.fillRect(px(p.cube)-.025*s,py(p.cube)-.025*s,.05*s,.05*s);
-  $("pose").textContent="物料高度 "+fmt(p.cube[2]*1000,0)+" mm · "+(p.latched?"虚拟抓取已连接":"未抓取");
+const view=new CarScene3D.View($("scene"));
+let liveFrame=null,replay=null,replayRun=null,liveRun=null,playTimer=null,replaying=false;
+function showFrame(p){
+  view.set(p);
+  $("follow").textContent="跟随小车："+(view.follow?"开":"关");
+  const active=p?(p.latched?"phaseLift":Math.max(...p.jaws)>.006?"phaseGrip":"phaseApproach"):null;
+  for(const id of ["phaseApproach","phaseGrip","phaseLift"])$(id).classList.toggle("current",id===active);
+  $("pose").textContent=p?("物料 "+fmt(p.cube[2]*1000,1)+" mm · 左/右夹爪 "+p.jaws.map(v=>fmt(v*1000,1)).join(" / ")+" mm · "+(p.success?"提升成功":p.latched?"虚拟抓取已连接":"未抓取")+" · "+p.source):"等待实际 MuJoCo 状态";
 }
+$("focus").onclick=()=>view.focus();
+$("cameraReset").onclick=()=>view.reset();
+$("follow").onclick=()=>{view.follow=!view.follow;showFrame(view.frame);};
+function pauseReplay(){clearTimeout(playTimer);playTimer=null;$("replayPlay").textContent="播放";}
+function seek(i){if(!replay)return;const n=Math.max(0,Math.min(replay.frames.length-1,i));$("timeline").value=n;showFrame(replay.frames[n]);$("replayTime").textContent=fmt(replay.frames[n].time,2)+" s / "+fmt(replay.frames.at(-1).time,2)+" s · "+(replay.success?"任务成功":"任务未成功");}
+function tickReplay(){const n=Number($("timeline").value);if(n>=replay.frames.length-1){pauseReplay();return;}seek(n+1);playTimer=setTimeout(tickReplay,1000*replay.dt/Number($("replaySpeed").value));}
+$("timeline").oninput=()=>{pauseReplay();seek(Number($("timeline").value));};
+$("replayPlay").onclick=()=>{if(!replay)return;if(playTimer){pauseReplay();return;}if(Number($("timeline").value)>=replay.frames.length-1)seek(0);$("replayPlay").textContent="暂停";tickReplay();};
+function returnLive(){pauseReplay();replaying=false;replay=null;replayRun=null;$("timeline").disabled=true;$("replayPlay").disabled=true;$("replayTime").textContent="实时模式";showFrame(liveFrame);}
+$("live").onclick=returnLive;
+$("replayLoad").onclick=async()=>{try{
+  const res=await fetch("/api/replay",{cache:"no-store"});if(!res.ok)throw Error("回放读取失败");
+  const j=await res.json();if(!j.data?.frames?.length)throw Error("请先等待一次抓取演示结束");
+  pauseReplay();replay=j.data;replayRun=j.run;replaying=true;$("timeline").max=replay.frames.length-1;$("timeline").disabled=false;$("replayPlay").disabled=false;seek(0);
+}catch(e){alert(e.message);}};
+async function pollScene(){try{
+  const res=await fetch("/api/scene",{cache:"no-store"});if(!res.ok)throw Error("scene offline");
+  const j=await res.json();if(j.run!==liveRun){liveRun=j.run;if(replaying&&replayRun!==j.run)returnLive();}
+  liveFrame=j.data;if(!replaying)showFrame(liveFrame);
+}catch(e){liveFrame=null;if(!replaying)showFrame(null);}
+finally{setTimeout(pollScene,100);}}
+pollScene();
 function controls(){
-  for(const id of ["start","check","preview","evaluate","play","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
+  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;
-  if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;}
+  if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;$("nativePlay").disabled=true;}
 }
 function render(s){
   busy=["RUNNING","STOPPING"].includes(s.state);
@@ -45,7 +62,7 @@ function render(s){
   $("steps").textContent=t?t.steps.toLocaleString()+" / "+t.budget.toLocaleString():"—";
   $("progress").style.width=t?Math.min(100,t.steps/t.budget*100)+"%":"0%";
   $("success").textContent=pct(t?.success_rate);$("samples").textContent=t?t.sample_count+" 回合样本":"暂无样本";
-  $("reward").textContent=fmt(t?.mean_return,2);$("fps").textContent=fmt(t?.fps,0);scene(t?.pose);
+  $("reward").textContent=fmt(t?.mean_return,2);$("fps").textContent=fmt(t?.fps,0);
   const rows=t?.history||[];
   graph("rewardChart",rows.map(r=>r.r),"#818cf8");
   graph("successChart",rows.map((r,i)=>{const a=rows.slice(Math.max(0,i-19),i+1);return a.filter(z=>z.success).length/a.length;}),"#34d399",[0,1]);
@@ -72,10 +89,12 @@ async function command(path,data){
   finally{pending=false;controls();}
 }
 const config=mode=>({mode,steps:Number($("budget").value),seed:mode==="evaluate"?1000:Number($("seed").value),episodes:Number($("episodes").value)});
-$("start").onclick=()=>command("/api/start",config("train"));
+$("start").onclick=()=>{returnLive();command("/api/start",config("train"));};
+$("demo").onclick=()=>{returnLive();command("/api/start",config("demo"));};
 $("check").onclick=()=>command("/api/start",config("check"));
 $("preview").onclick=()=>command("/api/start",config("view"));
 $("evaluate").onclick=()=>command("/api/start",{...config("evaluate"),policy:$("policy").value});
-$("play").onclick=()=>command("/api/start",{...config("view"),policy:$("policy").value});
+$("play").onclick=()=>{returnLive();document.querySelector('nav button[data-page="train"]').click();command("/api/start",{...config("demo"),policy:$("policy").value});};
+$("nativePlay").onclick=()=>command("/api/start",{...config("view"),policy:$("policy").value});
 for(const b of document.querySelectorAll(".stop"))b.onclick=()=>command("/api/stop",{});
 (async()=>{try{token=(await (await fetch("/api/session")).json()).token;await poll();}catch(e){$("state").textContent="OFFLINE";busy=true;controls();}})();

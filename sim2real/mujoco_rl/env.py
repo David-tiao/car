@@ -105,6 +105,10 @@ class CarPickEnv(gym.Env):
             reward -= 10.
         info = {"is_success": success, "latched": self.latched(), "cube_height": height,
                 "grasp_distance": float(np.linalg.norm(d))}
+        # Preserve terminal pose before SB3's vector environment auto-resets.
+        if success or failed or self.steps >= self.horizon:
+            from scene import capture_scene
+            info["terminal_scene"] = capture_scene(self, "MUJOCO_TRAIN", success)
         return self.observation(), float(reward), bool(success or failed), self.steps >= self.horizon, info
 
     def scripted_action(self):

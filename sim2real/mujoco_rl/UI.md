@@ -1,4 +1,4 @@
-# CAR RL Console / V0.1
+# CAR RL Console / V0.2
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -14,8 +14,9 @@ bash sim2real/mujoco_rl/run.sh ui
 ```
 Open http://127.0.0.1:8765/ locally. Start explicitly, stop via UI or Ctrl+C
 in the server terminal. No auto-install, no automatic training on launch.
-Native 3D playback is a separate MuJoCo window; the live canvas is a 2D
-projection of real simulator state, not a video. Training checks prior
+Interactive browser 3D uses actual MuJoCo geom_xpos/geom_xmat, sizes and RGBA;
+CPU perspective projection of boxes/cylinders (not the native MuJoCo renderer).
+Native MuJoCo 3D remains a separate window. Training checks prior
 baseline, then PPO; only completed training publishes a usable policy.
 Training upper budget 2,048–1,000,000 transitions (round down to whole
 rollouts); CPU, seed and 1–100 evaluation episodes configurable. Evaluation
@@ -42,3 +43,24 @@ to completion and select the produced policy; evaluate 100 episodes, play in
 3D, switch pages without changing worker, close and verify no owned process
 remains; original CLI, Gazebo and web modes unaffected. Host execution,
 rendering, full lifecycle and RL convergence: NOT_RUN at authoring.
+
+## Interactive 3D and grasp replay (V0.2)
+
+Left-drag orbits; right-drag/Shift-drag pans; scroll zooms; follow and focus
+operate on the real base position. No camera interaction changes physics.
+Explicit scripted demo uses CarPickEnv.step at 20 Hz wall-clock pacing and
+publishes all simulation states (initial frame + <=240 steps); successful and
+failed demonstrations are both replayable with a slider, pause and 0.25–2x
+speed after completion. Choose a completed learned policy to run the same
+3D demo; source labels distinguish scripted from policy and live training.
+Live training publishes sampled geometry up to about 10 Hz plus terminal
+success frames (not every step); fast training may skip transient motions.
+A demo is the appropriate mode for inspecting the whole grasp sequence.
+Replay is current-run only, stored locally in replay.json; no external data.
+The model still uses visual wheels and gated virtual weld, no force closure.
+Scene geometry comes from MuJoCo, not from an independent animation.
+A sampled success flag is not a learned policy acceptance result.
+
+Additional checks: node sim2real/mujoco_rl/test_scene3d.js; stdlib test_ui.py
+includes demo routing and scene availability. Host orbit, replay, native view,
+MuJoCo feasibility and PPO convergence remain NOT_RUN until actual tests.

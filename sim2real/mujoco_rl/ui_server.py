@@ -61,7 +61,7 @@ class Session:
             if self.process is not None:
                 raise ValueError("A worker is already active")
             mode = payload.get("mode")
-            if mode not in ("train", "evaluate", "view", "check"):
+            if mode not in ("train", "evaluate", "view", "check", "demo"):
                 raise ValueError("Unknown mode")
             steps, seed, episodes = (payload.get("steps", 300000), payload.get("seed", 42),
                                      payload.get("episodes", 100))
@@ -69,7 +69,7 @@ class Session:
                 2048 <= steps <= 1000000 and 0 <= seed <= 2147483500 and 1 <= episodes <= 100):
                 raise ValueError("Invalid training budget, seed or episode count")
             policy = None
-            if mode == "evaluate" or (mode == "view" and payload.get("policy")):
+            if mode == "evaluate" or (mode in ("view", "demo") and payload.get("policy")):
                 policy = self.policy(payload.get("policy"))
             if mode == "evaluate":
                 prior = read_json(policy.parent/"config.json") or {}
@@ -81,7 +81,7 @@ class Session:
             (directory/"config.json").write_text(json.dumps({"mode": mode, "steps": steps,
                 "seed": seed, "episodes": episodes, "policy": payload.get("policy"),
                 "python": sys.executable}, indent=2), encoding="utf-8")
-            if mode in ("train", "evaluate"):
+            if mode in ("train", "evaluate", "demo"):
                 cmd = [sys.executable, "-u", str(HERE/"ui_worker.py"), mode,
                        "--directory", str(directory), "--steps", str(steps),
                        "--seed", str(seed), "--episodes", str(episodes)]
@@ -149,6 +149,13 @@ class Session:
                     result["log"] = f.read().decode("utf-8", errors="replace")
             return result
 
+    def scene_data(self, replay=False):
+        with self.lock:
+            self.refresh()
+            name = "replay.json" if replay else "scene.json"
+            value = read_json(self.directory/name) if self.directory else None
+            return {"run": self.directory.name if self.directory else None, "data": value}
+
     def close(self):
         self.stop()
         with self.lock:
@@ -181,11 +188,16 @@ def handler(session, port, token):
                 return self.reply(403, {"error": "Local console only"})
             if self.path == "/api/status":
                 return self.reply(200, session.snapshot())
+            if self.path == "/api/scene":
+                return self.reply(200, session.scene_data())
+            if self.path == "/api/replay":
+                return self.reply(200, session.scene_data(replay=True))
             if self.path == "/api/session":
                 return self.reply(200, {"token": token})
             assets = {"/": ("index.html", "text/html; charset=utf-8"),
                       "/ui.css": ("ui.css", "text/css"),
-                      "/ui.js": ("ui.js", "text/javascript")}
+                      "/ui.js": ("ui.js", "text/javascript"),
+                      "/scene3d.js": ("scene3d.js", "text/javascript")}
             if self.path not in assets:
                 return self.reply(404, {"error": "Not found"})
             name, mime = assets[self.path]

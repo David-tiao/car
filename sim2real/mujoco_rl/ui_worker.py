@@ -11,6 +11,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.monitor import Monitor
 from env import CarPickEnv
 from run import check, episode
+from scene import capture_scene, write_json
 
 class Telemetry(BaseCallback):
     def __init__(self, env, directory, budget, stopped):
@@ -21,6 +22,7 @@ class Telemetry(BaseCallback):
         self.episodes = 0
         self.last = 0.0
         self.started = time.monotonic()
+        self.last_scene = 0.0
 
     def publish(self, force=False):
         now = time.monotonic()
@@ -46,7 +48,13 @@ class Telemetry(BaseCallback):
         write_json(self.directory/"telemetry.json", snapshot)
 
     def _on_step(self):
-        for info in self.locals.get("infos", []):
+        infos = self.locals.get("infos", [])
+        now = time.monotonic()
+        terminal = next((i["terminal_scene"] for i in infos if "terminal_scene" in i), None)
+        if now - self.last_scene >= .10 or (terminal and terminal["success"]):
+            write_json(self.directory/"scene.json", terminal or capture_scene(self.env, "MUJOCO_TRAIN"))
+            self.last_scene = now
+        for info in infos:
             if "episode" in info:
                 self.episodes += 1
                 self.history.append({"step": self.num_timesteps,
@@ -59,14 +67,42 @@ class Telemetry(BaseCallback):
     def _on_training_end(self):
         self.publish(force=True)
 
-def write_json(path, value):
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
-    temporary.replace(path)
+def demonstrate(directory, seed, stopped, model_path=None):
+    """Record one complete, paced episode; distinguish scripted and learned policy."""
+    env = CarPickEnv()
+    try:
+        agent = PPO.load(model_path, device="cpu") if model_path else None
+        source = "MUJOCO_POLICY_DEMO" if agent else "MUJOCO_SCRIPTED_DEMO"
+        obs, _ = env.reset(seed=seed)
+        frames = [capture_scene(env, source)]
+        write_json(directory/"scene.json", frames[-1])
+        start = time.monotonic()
+        total = 0.0
+        for i in range(env.horizon):
+            if stopped[0]:
+                return 130
+            action = agent.predict(obs, deterministic=True)[0] if agent else env.scripted_action()
+            obs, reward, done, truncated, info = env.step(action)
+            total += reward
+            frame = capture_scene(env, source, info["is_success"])
+            frames.append(frame)
+            write_json(directory/"scene.json", frame)
+            if done or truncated:
+                write_json(directory/"replay.json", {"version": 1, "source": source,
+                           "dt": env.model.opt.timestep * env.frame_skip,
+                           "frames": frames, "success": info["is_success"],
+                           "return": total})
+                print(json.dumps({"source": source, "success": info["is_success"],
+                                  "steps": env.steps, "height": info["cube_height"]}), flush=True)
+                return 0
+            time.sleep(max(0, start+(i+1)*.05-time.monotonic()))
+        raise RuntimeError("episode exceeded horizon")
+    finally:
+        env.close()
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["train", "evaluate"])
+    p.add_argument("mode", choices=["train", "evaluate", "demo"])
     p.add_argument("--directory", required=True, type=Path)
     p.add_argument("--steps", type=int, default=300000)
     p.add_argument("--seed", type=int, default=42)
@@ -79,6 +115,8 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopped.__setitem__(0, True))
     signal.signal(signal.SIGINT, lambda *_: stopped.__setitem__(0, True))
     directory = a.directory
+    if a.mode == "demo":
+        return demonstrate(directory, a.seed, stopped, a.model)
     if a.mode == "train":
         check()
         if stopped[0]:

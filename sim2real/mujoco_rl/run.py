@@ -22,7 +22,9 @@ def episode(env, seed, policy=None, viewer=None):
             viewer.sync()
             time.sleep(.05)
         if done or truncated:
-            return {"seed": seed, "return": total, "steps": env.steps, **info}
+            # Geometry is consumed by the UI, not the scalar evaluation report.
+            return {"seed": seed, "return": total, "steps": env.steps,
+                    **{k: v for k, v in info.items() if k != "terminal_scene"}}
     raise RuntimeError("episode exceeded horizon")
 
 def check():

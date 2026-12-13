@@ -46,6 +46,23 @@ class SessionTest(unittest.TestCase):
             finally:
                 session.close()
 
+    def test_scene_empty_and_demo_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Session(Path(tmp))
+            real_popen = subprocess.Popen
+            def worker(cmd, **kwargs):
+                self.assertIn("demo", cmd)
+                self.assertTrue(any(x.endswith("ui_worker.py") for x in cmd))
+                return real_popen([sys.executable, "-c", "pass"], **kwargs)
+            try:
+                self.assertEqual(session.scene_data(), {"run": None, "data": None})
+                with patch("ui_server.subprocess.Popen", side_effect=worker):
+                    session.start({"mode": "demo"})
+                self.assertIsNotNone(session.scene_data()["run"])
+                self.assertIsNone(session.scene_data(replay=True)["data"])
+            finally:
+                session.close()
+
     def test_instance_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             session = Session(Path(tmp))
