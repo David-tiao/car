@@ -61,7 +61,7 @@ class Session:
             if self.process is not None:
                 raise ValueError("A worker is already active")
             mode = payload.get("mode")
-            if mode not in ("train", "evaluate", "view", "check", "demo"):
+            if mode not in ("train", "evaluate", "view", "check", "demo", "benchmark"):
                 raise ValueError("Unknown mode")
             steps, seed, episodes = (payload.get("steps", 300000), payload.get("seed", 42),
                                      payload.get("episodes", 100))
@@ -69,9 +69,9 @@ class Session:
                 2048 <= steps <= 1000000 and 0 <= seed <= 2147483500 and 1 <= episodes <= 100):
                 raise ValueError("Invalid training budget, seed or episode count")
             policy = None
-            if mode == "evaluate" or (mode in ("view", "demo") and payload.get("policy")):
+            if mode in ("evaluate", "benchmark") or (mode in ("view", "demo") and payload.get("policy")):
                 policy = self.policy(payload.get("policy"))
-            if mode == "evaluate":
+            if mode in ("evaluate", "benchmark"):
                 prior = read_json(policy.parent/"config.json") or {}
                 trained_seed = prior.get("seed")
                 if isinstance(trained_seed, int) and seed <= trained_seed < seed + episodes:
@@ -81,7 +81,7 @@ class Session:
             (directory/"config.json").write_text(json.dumps({"mode": mode, "steps": steps,
                 "seed": seed, "episodes": episodes, "policy": payload.get("policy"),
                 "python": sys.executable}, indent=2), encoding="utf-8")
-            if mode in ("train", "evaluate", "demo"):
+            if mode in ("train", "evaluate", "demo", "benchmark"):
                 cmd = [sys.executable, "-u", str(HERE/"ui_worker.py"), mode,
                        "--directory", str(directory), "--steps", str(steps),
                        "--seed", str(seed), "--episodes", str(episodes)]
@@ -136,14 +136,16 @@ class Session:
                 if config:
                     runs.append({"id": p.name, "config": config,
                                  "policy": (p/"policy.zip").is_file() and (p/"result.json").is_file(),
-                                 "evaluation": read_json(p/"evaluation.json")})
+                                 "evaluation": read_json(p/"evaluation.json"),
+                                 "benchmark": read_json(p/"benchmark.json")})
             result = {"state": self.state, "mode": self.mode, "runs": runs,
                       "run": self.directory.name if self.directory else None,
                       "elapsed": round(time.monotonic()-self.started, 1) if self.process else None,
-                      "telemetry": None, "evaluation": None, "log": ""}
+                      "telemetry": None, "evaluation": None, "benchmark": None, "log": ""}
             if self.directory:
                 result["telemetry"] = read_json(self.directory/"telemetry.json")
                 result["evaluation"] = read_json(self.directory/"evaluation.json")
+                result["benchmark"] = read_json(self.directory/"benchmark.json")
                 with (self.directory/"worker.log").open("rb") as f:
                     f.seek(max(0, f.seek(0, 2)-16000))
                     result["log"] = f.read().decode("utf-8", errors="replace")

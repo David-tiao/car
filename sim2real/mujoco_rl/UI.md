@@ -1,4 +1,4 @@
-# CAR RL Console / V0.2
+# CAR RL Console / V0.3
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -66,3 +66,31 @@ includes demo routing and scene availability. Host orbit, replay, native view,
 MuJoCo feasibility and PPO convergence remain NOT_RUN until actual tests.
 
 Source checks at 4ae23e4: executed exact scene3d.js in a JS runtime: 4/4 geometry assertions and mocked canvas draw/focus/reset passed. ui.js parsed and all directly referenced DOM IDs exist (not a browser E2E test). Native viewer starts near the robot and holds the final state for five seconds. Python/runtime/GUI acceptance remains NOT_RUN.
+
+## Paired algorithm benchmark (V0.3)
+
+New algorithm comparison page, explicit launch only; select an existing UI PPO
+policy and set 1–100 episodes per controller/profile plus start seed. Four
+fixed stress profiles: nominal, independent Gaussian relative-position noise
+sigma=10mm per axis, 0.8 velocity command gain + 2 policy-step (100ms) delay,
+and combined. Delay applies to all five commands; gain to base commands only.
+Same per-pair reset and separate deterministic noise RNG stream for scripted
+and PPO. Scripted uses the same perturbed observation as PPO, not privileged
+true positions; it is a proportional/FSM baseline, NOT the real STM32 PID.
+These hypothetical perturbations do not emulate actual roller friction or
+sensor calibration. No domain-randomized training or real hardware added.
+
+Report: all successes/failures, Wilson 95% intervals per controller/profile,
+mean successful duration, first virtual grasp horizontal error conditional on
+having a grasp, and mean return. No statistical superiority claim from
+interval overlap. Seed ranges differ from the recorded training seed, but
+this is same-distribution held-out seed evaluation, not guaranteed independent
+real data. Default 100 episodes per cell = 800 episodes total. No automatic
+training or model changes. Saved per-run benchmark.json, benchmark_samples.json
+and SHA-256 of policy/model/env/benchmark plus dependency versions; partial
+reports retain progress. Stop requests handled by existing worker. No change
+to existing training or native/demo controls.
+
+Tests: python sim2real/mujoco_rl/test_benchmark.py (NumPy for disturbance
+checks), test_ui.py (stdlib lifecycle/guard), node --check UI JS. Host MuJoCo
+benchmark, UI E2E, convergence and real robot remain NOT_RUN.

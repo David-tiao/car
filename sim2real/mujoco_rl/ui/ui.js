@@ -51,9 +51,38 @@ async function pollScene(){try{
 finally{setTimeout(pollScene,100);}}
 pollScene();
 function controls(){
-  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
+  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;
+  if(!$("benchPolicy").value)$("benchmark").disabled=true;
   if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;$("nativePlay").disabled=true;}
+}
+const profileNames={nominal:"标准",noise:"定位噪声",response:"指令衰减/延迟",combined:"综合干扰"};
+function renderBenchmark(b){
+  const c=$("benchChart"),x=c.getContext("2d"),w=c.width,h=c.height;
+  x.clearRect(0,0,w,h);x.font="14px sans-serif";
+  if(!b){$("benchStatus").textContent="尚无实验结果";$("benchRows").replaceChildren();x.fillStyle="#a1a1aa";x.fillText("等待实际配对评估结果",20,35);return;}
+  $("benchStatus").textContent=b.state+" · "+b.completed+" / "+b.total+" 回合 · seed "+b.seed_start;
+  const rows=b.cases;
+  $("benchRows").replaceChildren(...rows.map(r=>{
+    const tr=document.createElement("tr");
+    const ci=r.ci95?" ["+pct(r.ci95[0])+", "+pct(r.ci95[1])+"]":"";
+    for(const v of [profileNames[r.profile],r.controller==="ppo"?"PPO":"预设反馈",r.n,pct(r.success_rate)+ci,fmt(r.mean_success_s,2),fmt(r.mean_grasp_error_mm,2)+" (n="+r.grasp_n+")",fmt(r.mean_return,2)]){
+      const td=document.createElement("td");td.textContent=v;tr.append(td);
+    }return tr;
+  }));
+  const left=145,span=w-left-75;
+  for(let i=0;i<=5;i++){const p=left+span*i/5;x.strokeStyle="#27272a";x.beginPath();x.moveTo(p,32);x.lineTo(p,h-30);x.stroke();x.fillStyle="#a1a1aa";x.fillText(i*20+"%",p-10,h-10);}
+  x.fillStyle="#818cf8";x.fillText("预设反馈",left,18);x.fillStyle="#34d399";x.fillText("PPO",left+115,18);
+  Object.keys(profileNames).forEach((name,i)=>{
+    const y=46+i*67;x.fillStyle="#d4d4d8";x.fillText(profileNames[name],8,y+15);
+    ["scripted","ppo"].forEach((k,j)=>{
+      const r=rows.find(z=>z.profile===name&&z.controller===k),yy=y+j*23;
+      if(!r||!Number.isFinite(r.success_rate))return;
+      x.fillStyle=j?"#34d399":"#818cf8";x.fillRect(left,yy,span*r.success_rate,14);
+      if(r.ci95){const a=left+span*r.ci95[0],b=left+span*r.ci95[1];x.strokeStyle="#fafafa";x.beginPath();x.moveTo(a,yy+7);x.lineTo(b,yy+7);x.moveTo(a,yy+3);x.lineTo(a,yy+11);x.moveTo(b,yy+3);x.lineTo(b,yy+11);x.stroke();}
+      x.fillStyle="#d4d4d8";x.fillText(pct(r.success_rate),w-65,yy+12);
+    });
+  });
 }
 function render(s){
   busy=["RUNNING","STOPPING"].includes(s.state);
@@ -72,6 +101,11 @@ function render(s){
     select.replaceChildren(...choices.map(r=>new Option(r.id,r.id)));
     if(choices.some(r=>r.id===prev))select.value=prev;
   }
+  const bs=$("benchPolicy"),bp=bs.value;
+  if(Array.from(bs.options).map(o=>o.value).join()!==choices.map(r=>r.id).join()){
+    bs.replaceChildren(...choices.map(r=>new Option(r.id,r.id)));if(choices.some(r=>r.id===bp))bs.value=bp;
+  }
+  renderBenchmark(s.benchmark||s.runs.find(r=>r.benchmark)?.benchmark);
   $("runRows").replaceChildren(...s.runs.map(r=>{const tr=document.createElement("tr");for(const v of [r.id,r.config.mode,r.config.seed,r.config.steps,r.policy?"policy.zip":"—"]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
   const e=s.evaluation||s.runs.find(r=>r.evaluation)?.evaluation;
   $("evalResult").textContent=e?"回合 "+e.completed+"/"+e.requested+"\n成功率 "+pct(e.success_rate)+"\n平均回报 "+fmt(e.mean_return,2):"尚无评估结果";
@@ -93,6 +127,7 @@ $("start").onclick=()=>{returnLive();command("/api/start",config("train"));};
 $("demo").onclick=()=>{returnLive();command("/api/start",config("demo"));};
 $("check").onclick=()=>command("/api/start",config("check"));
 $("preview").onclick=()=>command("/api/start",config("view"));
+$("benchmark").onclick=()=>command("/api/start",{...config("benchmark"),policy:$("benchPolicy").value,seed:Number($("benchSeed").value),episodes:Number($("benchN").value)});
 $("evaluate").onclick=()=>command("/api/start",{...config("evaluate"),policy:$("policy").value});
 $("play").onclick=()=>{returnLive();document.querySelector('nav button[data-page="train"]').click();command("/api/start",{...config("demo"),policy:$("policy").value});};
 $("nativePlay").onclick=()=>command("/api/start",{...config("view"),policy:$("policy").value});

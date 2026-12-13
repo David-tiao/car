@@ -63,6 +63,16 @@ class SessionTest(unittest.TestCase):
             finally:
                 session.close()
 
+    def test_benchmark_requires_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Session(Path(tmp))
+            try:
+                with self.assertRaises(ValueError):
+                    session.start({"mode":"benchmark"})
+                self.assertIsNone(session.snapshot()["benchmark"])
+            finally:
+                session.close()
+
     def test_instance_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             session = Session(Path(tmp))

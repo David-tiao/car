@@ -102,7 +102,7 @@ def demonstrate(directory, seed, stopped, model_path=None):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=["train", "evaluate", "demo"])
+    p.add_argument("mode", choices=["train", "evaluate", "demo", "benchmark"])
     p.add_argument("--directory", required=True, type=Path)
     p.add_argument("--steps", type=int, default=300000)
     p.add_argument("--seed", type=int, default=42)
@@ -115,6 +115,11 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopped.__setitem__(0, True))
     signal.signal(signal.SIGINT, lambda *_: stopped.__setitem__(0, True))
     directory = a.directory
+    if a.mode == "benchmark":
+        if a.model is None:
+            p.error("benchmark requires a local trained policy")
+        from benchmark import run_benchmark
+        return run_benchmark(directory, a.model, a.seed, a.episodes, lambda: stopped[0])
     if a.mode == "demo":
         return demonstrate(directory, a.seed, stopped, a.model)
     if a.mode == "train":
