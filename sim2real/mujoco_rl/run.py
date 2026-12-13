@@ -11,6 +11,13 @@ from env import CarPickEnv
 
 def episode(env, seed, policy=None, viewer=None):
     obs, _ = env.reset(seed=seed)
+    if viewer is not None:
+        with viewer.lock():
+            viewer.cam.lookat[:] = env.data.body("base").xpos + np.array([.12, 0, .10])
+            viewer.cam.distance = 1.05
+            viewer.cam.azimuth = 140
+            viewer.cam.elevation = -30
+        viewer.sync()
     total = 0.
     for _ in range(env.horizon):
         a = env.scripted_action() if policy is None else policy.predict(obs, deterministic=True)[0]
@@ -71,7 +78,13 @@ def main():
     if args.mode == "view":
         import mujoco.viewer
         with mujoco.viewer.launch_passive(env.model, env.data) as viewer:
-            print(episode(env, args.seed, agent, viewer))
+            result = episode(env, args.seed, agent, viewer)
+            print(result, flush=True)
+            # Hold the final pose briefly; mouse camera controls still work.
+            until = time.monotonic() + 5
+            while result is not None and viewer.is_running() and time.monotonic() < until:
+                viewer.sync()
+                time.sleep(.05)
         return
     results = [episode(env, args.seed+i, agent) for i in range(args.episodes)]
     print(json.dumps({"policy": str(args.model) if agent else "scripted",

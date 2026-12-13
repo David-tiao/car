@@ -64,3 +64,5 @@ A sampled success flag is not a learned policy acceptance result.
 Additional checks: node sim2real/mujoco_rl/test_scene3d.js; stdlib test_ui.py
 includes demo routing and scene availability. Host orbit, replay, native view,
 MuJoCo feasibility and PPO convergence remain NOT_RUN until actual tests.
+
+Source checks at 4ae23e4: executed exact scene3d.js in a JS runtime: 4/4 geometry assertions and mocked canvas draw/focus/reset passed. ui.js parsed and all directly referenced DOM IDs exist (not a browser E2E test). Native viewer starts near the robot and holds the final state for five seconds. Python/runtime/GUI acceptance remains NOT_RUN.
