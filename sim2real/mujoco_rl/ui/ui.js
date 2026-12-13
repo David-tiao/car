@@ -88,6 +88,30 @@ async function pollModel(){
 pollModel();
 const domainDescriptions={nominal:"标称环境：不加入随机扰动",mild:"底盘质量 ±10%，载荷 ±20%，指令延迟 0–50 ms，位置噪声 σ 0–3 mm",stress:"底盘质量 ±20%，载荷 ±50%，指令延迟 0–100 ms，位置噪声 σ 0–10 mm"};
 $("domain").onchange=()=>{$("domainRanges").textContent=domainDescriptions[$("domain").value];};
+let stm32Seen=null;
+function traceGraph(id,rows,keys,colors,unit){
+ const c=$(id),x=c.getContext("2d"),w=c.width,h=c.height;x.clearRect(0,0,w,h);
+ if(!rows.length)return;
+ const values=rows.flatMap(r=>keys.map(k=>r[k])),lo=Math.min(0,...values),hi=Math.max(1,...values),span=hi-lo;
+ const end=Math.max(1,rows.at(-1).time_ms);
+ x.font="13px sans-serif";
+ for(let i=0;i<=4;i++){const y=30+i*(h-55)/4;x.strokeStyle="#27272a";x.beginPath();x.moveTo(65,y);x.lineTo(w-15,y);x.stroke();x.fillStyle="#a1a1aa";x.fillText(fmt(hi-span*i/4,1),5,y+4);}
+ keys.forEach((key,i)=>{x.strokeStyle=colors[i];x.fillStyle=colors[i];x.fillText(key,65+i*(w-70)/keys.length,16);x.beginPath();rows.forEach((r,j)=>{const px=65+r.time_ms/end*(w-80),py=30+(hi-r[key])/span*(h-55);j?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();});
+ x.fillStyle="#a1a1aa";x.fillText(unit+" · 0–"+fmt(end/1000,2)+" s",65,h-5);
+}
+async function pollStm32(){
+ try{
+  const res=await fetch("/api/stm32",{cache:"no-store"});if(!res.ok)throw Error("HTTP");const r=await res.json();
+  if(r.data&&r.run!==stm32Seen){stm32Seen=r.run;const d=r.data,rows=d.preview;
+   traceGraph("motorChart",rows,["lf_feedback_pps","rf_feedback_pps","lb_feedback_pps","rb_feedback_pps"],["#818cf8","#34d399","#fbbf24","#f87171"],"pulse/s");
+   traceGraph("servoChart",rows,["servo1_target_deg","servo1_equivalent_deg"],["#818cf8","#34d399"],"deg");
+   traceGraph("liftChart",rows,["lift_relative_mm","lift_target_relative_mm"],["#818cf8","#34d399"],"mm");
+   const {preview,...meta}=d;$("stm32Report").textContent=JSON.stringify(meta,null,2);
+  }
+ }catch(e){$("stm32Report").textContent="仿真数据读取失败";}
+ finally{setTimeout(pollStm32,1500);}
+}
+pollStm32();
 function controls(){
   for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy","domain","evalDomain"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;

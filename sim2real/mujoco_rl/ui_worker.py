@@ -83,6 +83,9 @@ def demonstrate(directory, seed, stopped, model_path=None, profile="nominal"):
         obs, _ = env.reset(seed=seed)
         from benchmark import baseline
         write_json(directory/"domain_demo.json",{"profile":profile,"sample":getattr(env,"domain",{})})
+        from stm32_trace import snapshot, save_trace
+        samples = [snapshot(env)]
+        env.physics_observer = lambda e: samples.append(snapshot(e))
         frames = [capture_scene(env, source)]
         write_json(directory/"scene.json", frames[-1])
         start = time.monotonic()
@@ -97,6 +100,7 @@ def demonstrate(directory, seed, stopped, model_path=None, profile="nominal"):
             frames.append(frame)
             write_json(directory/"scene.json", frame)
             if done or truncated:
+                save_trace(directory,samples)
                 write_json(directory/"replay.json", {"version": 1, "source": source,
                            "dt": env.model.opt.timestep * env.frame_skip,
                            "frames": frames, "success": info["is_success"],

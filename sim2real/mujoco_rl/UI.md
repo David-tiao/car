@@ -1,4 +1,4 @@
-# CAR RL Console / V0.5
+# CAR RL Console / V0.6
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -158,3 +158,28 @@ obstacles, hardware, or SysID added. Domain randomization is not real fidelity.
 
 Test: python test_domain.py plus test_ui.py and prior check; actual randomized
 physics and convergence NOT_RUN. Source JS parse and DOM IDs checked.
+
+## STM32F4 offline actuator trace V0.6
+
+Firmware reference at 4b81e93: App/app_runtime.c, Control/Motor.c and
+mecanum_chassis.c, Config/race_config.h, Hardware/bsp_servo.c/.h. Read
+STM32F4/AGENTS.md and architecture/state/decisions: its authorized firmware
+remote/branch differs from this CAR feature branch. No edits under STM32F4,
+Keil project, timers, PID, UART or flashing. This is an offline fixture only,
+not actual STM32 execution, SIL closed loop or HIL.
+
+A completed browser demo records native 5 ms MuJoCo qvel/ctrl/position,
+reconstructs 1 ms signed encoder ticks by interpolation and quantization,
+16-bit wrapping, 5 ms speed window and 0.35 low-pass as in Motor.c. LF RF LB
+RB; radius .04 m, L=.203 m, 440 pulses/rev, enc_dir + - + -. Wheel speed
+is inferred from equivalent chassis motion, not real wheel dynamics. Target
+pps is the simulated drive target transformed into body frame, not firmware
+ramped target_speed. No actual motor PWM, current or independently measured
+encoder. Servo1 target PWM follows 500–2500 us/0–359 deg and provisional
+linear jaw-to-0–140 deg conversion, not firmware Servo_Poll trajectory.
+Servo2 holder and Servo3 tray absent; no fabricated data. Lift relative
+steps -800/12 mm, not actual step count or homing. CSV has 1 ms rows, C header
+contains compact 50 ms snapshots for offline host fixtures (not 1 ms input).
+UI plots completed latest demo; report paths local. No generated data committed.
+Tests: python test_stm32_trace.py, source JS checks, MuJoCo demo acceptance
+and host integration pending. No dependencies added.

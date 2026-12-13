@@ -162,6 +162,12 @@ class Session:
                     result["log"] = f.read().decode("utf-8", errors="replace")
             return result
 
+    def stm32_data(self):
+        with self.lock:
+            self.refresh()
+            value = read_json(self.directory/"stm32_trace.json") if self.directory else None
+            return {"run": self.directory.name if self.directory else None, "data": value}
+
     def model_data(self):
         with self.lock:
             self.refresh()
@@ -207,6 +213,8 @@ def handler(session, port, token):
                 return self.reply(403, {"error": "Local console only"})
             if self.path == "/api/status":
                 return self.reply(200, session.snapshot())
+            if self.path == "/api/stm32":
+                return self.reply(200, session.stm32_data())
             if self.path == "/api/model":
                 return self.reply(200, session.model_data())
             if self.path == "/api/scene":

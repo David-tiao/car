@@ -19,6 +19,7 @@ class CarPickEnv(gym.Env):
         self.frame_skip = 10
         self.horizon = 240
         self.steps = 0
+        self.physics_observer = None  # optional offline trace hook
 
     def rotation(self):
         yaw = self.data.qpos[self.q["yaw"]]
@@ -79,6 +80,9 @@ class CarPickEnv(gym.Env):
             self.data.eq_active[self.eq] = 0
         for _ in range(self.frame_skip):
             mujoco.mj_step(self.model, self.data)
+            if self.physics_observer is not None:
+                mujoco.mj_forward(self.model, self.data)
+                self.physics_observer(self)
         mujoco.mj_forward(self.model, self.data)
         d = self.delta()
         # Latch only at the low pose with both jaws closed and the cube nearby.
