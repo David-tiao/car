@@ -109,7 +109,7 @@ def run_benchmark(directory, model_path, seed, episodes, stopped):
             "benchmark_sha256":digest(here/"benchmark.py"),
             "versions":{"mujoco":mujoco.__version__,"sb3":stable_baselines3.__version__,
                         "gymnasium":gymnasium.__version__},
-            "seed_start":seed,"episodes_per_controller":episodes,
+            "seed_start":seed,"episodes_per_controller":episodes,"policy_run":model_path.parent.name,
             "profiles":{k:asdict(v) for k,v in PROFILES.items()},
             "total":len(PROFILES)*len(CONTROLLERS)*episodes}
     rows = {(name,c):[] for name in PROFILES for c in CONTROLLERS}
@@ -117,6 +117,7 @@ def run_benchmark(directory, model_path, seed, episodes, stopped):
     def publish(state):
         cases = [{"profile":name,"controller":c,**summarize(rows[name,c])}
                  for name in PROFILES for c in CONTROLLERS]
+        write_json(directory/"benchmark_samples.json",raw)
         write_json(directory/"benchmark.json",{**meta,"state":state,"completed":len(raw),"cases":cases})
     env = CarPickEnv()
     try:
@@ -131,7 +132,6 @@ def run_benchmark(directory, model_path, seed, episodes, stopped):
                     rows[name,controller].append(result)
                     raw.append({"profile":name,"controller":controller,**result})
                 # Preserve each completed pair, including failed grasps.
-                write_json(directory/"benchmark_samples.json",raw)
                 publish("RUNNING")
         publish("COMPLETE")
         return 0

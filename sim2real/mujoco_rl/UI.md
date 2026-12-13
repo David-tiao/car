@@ -94,3 +94,5 @@ to existing training or native/demo controls.
 Tests: python sim2real/mujoco_rl/test_benchmark.py (NumPy for disturbance
 checks), test_ui.py (stdlib lifecycle/guard), node --check UI JS. Host MuJoCo
 benchmark, UI E2E, convergence and real robot remain NOT_RUN.
+
+V0.3 report guard: active benchmark never shows a prior run while loading; report identifies policy run and hash; cancellation/error flushes completed individual samples. JS syntax and direct DOM references verified; Python tests supplied but not executed in the authoring environment.

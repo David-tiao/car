@@ -61,7 +61,7 @@ function renderBenchmark(b){
   const c=$("benchChart"),x=c.getContext("2d"),w=c.width,h=c.height;
   x.clearRect(0,0,w,h);x.font="14px sans-serif";
   if(!b){$("benchStatus").textContent="尚无实验结果";$("benchRows").replaceChildren();x.fillStyle="#a1a1aa";x.fillText("等待实际配对评估结果",20,35);return;}
-  $("benchStatus").textContent=b.state+" · "+b.completed+" / "+b.total+" 回合 · seed "+b.seed_start;
+  $("benchStatus").textContent=b.state+" · "+b.completed+" / "+b.total+" 回合 · seed "+b.seed_start+" · 策略 "+(b.policy_run||"—");
   const rows=b.cases;
   $("benchRows").replaceChildren(...rows.map(r=>{
     const tr=document.createElement("tr");
@@ -105,7 +105,7 @@ function render(s){
   if(Array.from(bs.options).map(o=>o.value).join()!==choices.map(r=>r.id).join()){
     bs.replaceChildren(...choices.map(r=>new Option(r.id,r.id)));if(choices.some(r=>r.id===bp))bs.value=bp;
   }
-  renderBenchmark(s.benchmark||s.runs.find(r=>r.benchmark)?.benchmark);
+  renderBenchmark(s.mode==="benchmark"?s.benchmark:s.runs.find(r=>r.benchmark)?.benchmark);
   $("runRows").replaceChildren(...s.runs.map(r=>{const tr=document.createElement("tr");for(const v of [r.id,r.config.mode,r.config.seed,r.config.steps,r.policy?"policy.zip":"—"]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
   const e=s.evaluation||s.runs.find(r=>r.evaluation)?.evaluation;
   $("evalResult").textContent=e?"回合 "+e.completed+"/"+e.requested+"\n成功率 "+pct(e.success_rate)+"\n平均回报 "+fmt(e.mean_return,2):"尚无评估结果";
