@@ -39,3 +39,8 @@ Evaluate on unseen seeds and compare to scripted controller; target ≥90/100
 successful lifts before extending to transport. View without --model is
 scripted, not trained RL. GUI requires a working local display.
 Runtime acceptance pending: authoring environment lacks MuJoCo/Gymnasium/SB3.
+
+## Training UI
+
+Run `bash sim2real/mujoco_rl/run.sh ui` and open http://127.0.0.1:8765/.
+See [UI design, lifecycle and acceptance](UI.md). No automatic training or install.
