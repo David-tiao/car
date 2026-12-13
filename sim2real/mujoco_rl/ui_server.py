@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from policy_contract import vector
+from domain_config import validate_profile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = Path(__file__).resolve().parent
@@ -78,11 +79,14 @@ class Session:
                 if isinstance(trained_seed, int) and seed <= trained_seed < seed + episodes:
                     raise ValueError("Evaluation seed range overlaps training seed")
             observation = vector(payload.get("observation"), 19) if mode == "infer" else None
+            profile = validate_profile(payload.get("domain","nominal"))
+            if mode not in ("train","demo","evaluate") and profile != "nominal":
+                raise ValueError("Domain profile only applies to train/demo/evaluate")
             directory = self.root/("run-"+secrets.token_hex(8))
             directory.mkdir(mode=0o700)
             (directory/"config.json").write_text(json.dumps({"mode": mode, "steps": steps,
                 "seed": seed, "episodes": episodes, "policy": payload.get("policy"),
-                "python": sys.executable, "observation": observation}, indent=2), encoding="utf-8")
+                "python": sys.executable, "observation": observation, "domain":profile}, indent=2), encoding="utf-8")
             if mode in ("inspect", "infer", "export"):
                 cmd = [sys.executable, "-u", str(HERE/"model_lab.py"), mode, "--directory", str(directory)]
                 if observation is not None:
@@ -90,7 +94,7 @@ class Session:
             elif mode in ("train", "evaluate", "demo", "benchmark"):
                 cmd = [sys.executable, "-u", str(HERE/"ui_worker.py"), mode,
                        "--directory", str(directory), "--steps", str(steps),
-                       "--seed", str(seed), "--episodes", str(episodes)]
+                       "--seed", str(seed), "--episodes", str(episodes), "--domain", profile]
             else:
                 cmd = [sys.executable, "-u", str(HERE/"run.py"), mode, "--seed", str(seed)]
             if policy:
@@ -147,11 +151,12 @@ class Session:
             result = {"state": self.state, "mode": self.mode, "runs": runs,
                       "run": self.directory.name if self.directory else None,
                       "elapsed": round(time.monotonic()-self.started, 1) if self.process else None,
-                      "telemetry": None, "evaluation": None, "benchmark": None, "log": ""}
+                      "telemetry": None, "evaluation": None, "benchmark": None, "domain_demo":None, "log": ""}
             if self.directory:
                 result["telemetry"] = read_json(self.directory/"telemetry.json")
                 result["evaluation"] = read_json(self.directory/"evaluation.json")
                 result["benchmark"] = read_json(self.directory/"benchmark.json")
+                result["domain_demo"] = read_json(self.directory/"domain_demo.json")
                 with (self.directory/"worker.log").open("rb") as f:
                     f.seek(max(0, f.seek(0, 2)-16000))
                     result["log"] = f.read().decode("utf-8", errors="replace")

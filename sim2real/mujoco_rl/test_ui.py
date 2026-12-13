@@ -84,6 +84,17 @@ class SessionTest(unittest.TestCase):
             finally:
                 session.close()
 
+    def test_domain_profile_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session=Session(Path(tmp))
+            try:
+                for payload in ({"mode":"train","domain":"invalid"},
+                                {"mode":"check","domain":"stress"}):
+                    with self.assertRaises(ValueError):
+                        session.start(payload)
+            finally:
+                session.close()
+
     def test_instance_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             session = Session(Path(tmp))

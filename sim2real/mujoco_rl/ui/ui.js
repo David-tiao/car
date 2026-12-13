@@ -86,8 +86,10 @@ async function pollModel(){
  finally{setTimeout(pollModel,1500);}
 }
 pollModel();
+const domainDescriptions={nominal:"标称环境：不加入随机扰动",mild:"底盘质量 ±10%，载荷 ±20%，指令延迟 0–50 ms，位置噪声 σ 0–3 mm",stress:"底盘质量 ±20%，载荷 ±50%，指令延迟 0–100 ms，位置噪声 σ 0–10 mm"};
+$("domain").onchange=()=>{$("domainRanges").textContent=domainDescriptions[$("domain").value];};
 function controls(){
-  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy"]) $(id).disabled=busy||pending;
+  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy","domain","evalDomain"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;
   if(!$("modelPolicy").value)for(const id of ["inspectModel","inferModel","exportModel"])$(id).disabled=true;
   for(const input of obsInputs)input.disabled=busy||pending;
@@ -126,6 +128,8 @@ function render(s){
   busy=["RUNNING","STOPPING"].includes(s.state);
   $("state").textContent=s.state+(s.mode?" / "+s.mode.toUpperCase():"");
   const t=s.telemetry;
+  const d=s.domain_demo|| (t?{profile:t.domain_profile||"nominal",sample:t.active_domain||{}}:null);
+  $("domainActive").textContent=d?JSON.stringify(d,null,2):"等待仿真";
   $("steps").textContent=t?t.steps.toLocaleString()+" / "+t.budget.toLocaleString():"—";
   $("progress").style.width=t?Math.min(100,t.steps/t.budget*100)+"%":"0%";
   $("success").textContent=pct(t?.success_rate);$("samples").textContent=t?t.sample_count+" 回合样本":"暂无样本";
@@ -152,7 +156,7 @@ function render(s){
   renderBenchmark(s.mode==="benchmark"?s.benchmark:s.runs.find(r=>r.benchmark)?.benchmark);
   $("runRows").replaceChildren(...s.runs.map(r=>{const tr=document.createElement("tr");for(const v of [r.id,r.config.mode,r.config.seed,r.config.steps,r.policy?"policy.zip":"—"]){const td=document.createElement("td");td.textContent=v;tr.append(td);}return tr;}));
   const e=s.evaluation||s.runs.find(r=>r.evaluation)?.evaluation;
-  $("evalResult").textContent=e?"回合 "+e.completed+"/"+e.requested+"\n成功率 "+pct(e.success_rate)+"\n平均回报 "+fmt(e.mean_return,2):"尚无评估结果";
+  $("evalResult").textContent=e?"策略 "+(e.policy_run||"—")+" · "+(e.domain_profile||"nominal")+"\n回合 "+e.completed+"/"+e.requested+"\n成功率 "+pct(e.success_rate)+"\n平均回报 "+fmt(e.mean_return,2):"尚无评估结果";
   $("log").textContent=s.log||"暂无日志";controls();
 }
 async function poll(){
@@ -166,7 +170,7 @@ async function command(path,data){
   catch(e){$("message").textContent=e.message;alert(e.message);}
   finally{pending=false;controls();}
 }
-const config=mode=>({mode,steps:Number($("budget").value),seed:mode==="evaluate"?1000:Number($("seed").value),episodes:Number($("episodes").value)});
+const config=mode=>({mode,steps:Number($("budget").value),seed:mode==="evaluate"?1000:Number($("seed").value),episodes:Number($("episodes").value),domain:mode==="evaluate"?$("evalDomain").value: ["train","demo"].includes(mode)?$("domain").value:"nominal"});
 $("start").onclick=()=>{returnLive();command("/api/start",config("train"));};
 $("demo").onclick=()=>{returnLive();command("/api/start",config("demo"));};
 $("check").onclick=()=>command("/api/start",config("check"));

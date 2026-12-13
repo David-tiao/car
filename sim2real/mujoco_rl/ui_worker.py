@@ -12,6 +12,8 @@ from stable_baselines3.common.monitor import Monitor
 from env import CarPickEnv
 from run import check, episode
 from scene import capture_scene, write_json
+from domain_env import make_env
+from domain_config import PROFILES, config as domain_config
 
 class Telemetry(BaseCallback):
     def __init__(self, env, directory, budget, stopped):
@@ -38,6 +40,8 @@ class Telemetry(BaseCallback):
             "mean_return": float(np.mean([x["r"] for x in samples])) if samples else None,
             "success_rate": float(np.mean([x["success"] for x in samples])) if samples else None,
             "sample_count": len(samples), "history": self.history[-200:],
+            "domain_profile": getattr(self.env,"profile","nominal"),
+            "active_domain": getattr(self.env,"domain",{}),
             "pose": {"base": d.body("base").xpos.tolist(),
                      "yaw": float(d.qpos[self.env.q["yaw"]]),
                      "hand": d.site("grasp_center").xpos.tolist(),
@@ -57,6 +61,9 @@ class Telemetry(BaseCallback):
         for info in infos:
             if "episode" in info:
                 self.episodes += 1
+                with (self.directory/"domain_samples.jsonl").open("a",encoding="utf-8") as log:
+                    log.write(json.dumps({"episode":self.episodes,"step":self.num_timesteps,
+                        "domain":info.get("domain",{}),"success":bool(info.get("is_success",False))},allow_nan=False)+"\n")
                 self.history.append({"step": self.num_timesteps,
                     "r": float(info["episode"]["r"]),
                     "success": bool(info.get("is_success", False))})
@@ -67,13 +74,15 @@ class Telemetry(BaseCallback):
     def _on_training_end(self):
         self.publish(force=True)
 
-def demonstrate(directory, seed, stopped, model_path=None):
+def demonstrate(directory, seed, stopped, model_path=None, profile="nominal"):
     """Record one complete, paced episode; distinguish scripted and learned policy."""
-    env = CarPickEnv()
+    env = make_env(profile)
     try:
         agent = PPO.load(model_path, device="cpu") if model_path else None
         source = "MUJOCO_POLICY_DEMO" if agent else "MUJOCO_SCRIPTED_DEMO"
         obs, _ = env.reset(seed=seed)
+        from benchmark import baseline
+        write_json(directory/"domain_demo.json",{"profile":profile,"sample":getattr(env,"domain",{})})
         frames = [capture_scene(env, source)]
         write_json(directory/"scene.json", frames[-1])
         start = time.monotonic()
@@ -81,7 +90,7 @@ def demonstrate(directory, seed, stopped, model_path=None):
         for i in range(env.horizon):
             if stopped[0]:
                 return 130
-            action = agent.predict(obs, deterministic=True)[0] if agent else env.scripted_action()
+            action = agent.predict(obs, deterministic=True)[0] if agent else baseline(obs)
             obs, reward, done, truncated, info = env.step(action)
             total += reward
             frame = capture_scene(env, source, info["is_success"])
@@ -91,6 +100,7 @@ def demonstrate(directory, seed, stopped, model_path=None):
                 write_json(directory/"replay.json", {"version": 1, "source": source,
                            "dt": env.model.opt.timestep * env.frame_skip,
                            "frames": frames, "success": info["is_success"],
+                           "domain_profile":profile,"domain":getattr(env,"domain",{}),
                            "return": total})
                 print(json.dumps({"source": source, "success": info["is_success"],
                                   "steps": env.steps, "height": info["cube_height"]}), flush=True)
@@ -108,6 +118,7 @@ def main():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--episodes", type=int, default=100)
     p.add_argument("--model", type=Path)
+    p.add_argument("--domain",choices=tuple(PROFILES),default="nominal")
     a = p.parse_args()
     if not 2048 <= a.steps <= 1000000 or not 0 <= a.seed <= 2147483647 or not 1 <= a.episodes <= 100:
         p.error("resource budget out of range")
@@ -115,18 +126,19 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stopped.__setitem__(0, True))
     signal.signal(signal.SIGINT, lambda *_: stopped.__setitem__(0, True))
     directory = a.directory
+    write_json(directory/"domain_config.json",domain_config(a.domain))
     if a.mode == "benchmark":
         if a.model is None:
             p.error("benchmark requires a local trained policy")
         from benchmark import run_benchmark
         return run_benchmark(directory, a.model, a.seed, a.episodes, lambda: stopped[0])
     if a.mode == "demo":
-        return demonstrate(directory, a.seed, stopped, a.model)
+        return demonstrate(directory, a.seed, stopped, a.model, a.domain)
     if a.mode == "train":
         check()
         if stopped[0]:
             return 130
-        env = CarPickEnv()
+        env = make_env(a.domain)
         monitored = Monitor(env, str(directory/"train"), info_keywords=("is_success",))
         try:
             agent = PPO("MlpPolicy", monitored, seed=a.seed, device="cpu",
@@ -142,22 +154,24 @@ def main():
                 return 130
             agent.save(directory/"policy")
             write_json(directory/"result.json", {"status": "TRAINED_NOT_ACCEPTED",
-                       "steps": agent.num_timesteps, "seed": a.seed, "policy": "policy.zip"})
+                       "steps": agent.num_timesteps, "seed": a.seed, "policy": "policy.zip",
+                       "domain_profile":a.domain})
         finally:
             monitored.close()
         return 0
     if a.model is None:
         p.error("evaluation requires an explicit local policy")
     agent = PPO.load(a.model, device="cpu")
-    env = CarPickEnv()
+    env = make_env(a.domain)
     results = []
     try:
         for i in range(a.episodes):
             if stopped[0]:
                 return 130
-            results.append(episode(env, a.seed+i, agent))
+            result = episode(env, a.seed+i, agent)
+            results.append({**result,"domain":getattr(env,"domain",{})})
             write_json(directory/"evaluation.json", {"completed": len(results),
-                "requested": a.episodes, "success_rate": float(np.mean([r["is_success"] for r in results])),
+                "requested": a.episodes, "domain_profile":a.domain,"policy_run":a.model.parent.name, "success_rate": float(np.mean([r["is_success"] for r in results])),
                 "mean_return": float(np.mean([r["return"] for r in results])),
                 "results": results})
     finally:

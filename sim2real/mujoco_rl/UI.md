@@ -1,4 +1,4 @@
-# CAR RL Console / V0.4
+# CAR RL Console / V0.5
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -130,3 +130,31 @@ repeat vector verification on x86 and ARM64. Actual SB3/ONNX and browser E2E
 NOT_RUN at authoring. Reports and bundles remain in local per-run output.
 
 V0.4 review: offline verifier requires exact file inventory, fixed error threshold, input/output names, dimensions and FP32 types, and validates vector count; rejects nonfinite/oversized observations. Model page reports current session jobs only, not a historical report browser. Source JS syntax/DOM checks PASS; Python tests and real export NOT_RUN.
+
+## Domain randomization V0.5 (simulation only)
+
+Training, browser demo and policy evaluation can choose nominal, mild or
+stress. Nominal uses unchanged CarPickEnv. DomainEnv samples every reset;
+actual mass and diagonal inertia scaled jointly, damping and floor/cube
+sliding friction scaled, and world-plane external force applied to base.
+MuJoCo documentation on runtime body_mass/body_inertia and mj_setConst:
+https://mujoco.readthedocs.io/en/stable/programming/simulation.html#model-changes
+Derived constants recomputed using scratch MjData. Original arrays restored
+before each reset; no accumulated scaling. Physical floor friction is relevant
+to cube contact, not visual wheels. Drive/lateral gains and command FIFO are
+effective response perturbations, not a rolling-contact model. Observation
+noise on delta/velocity/yaw and per-episode delta bias affect policy inputs
+only; success/reward still use simulator truth. Latch remains privileged.
+
+Ranges are centralized in domain_config.py; hypothetical, uncalibrated. UI
+selects a preset (locked during jobs). Sampled values shown live; configuration
+and completed training episode samples stored in domain_config.json and
+domain_samples.jsonl; demo samples in domain_demo.json; evaluation results
+include per-episode samples. No new dependencies, no ONNX contract change.
+Existing fixed four-profile benchmark unchanged and usable across trained
+policies (run separately); no direct two-policy paired report yet. No camera
+rendering noise, occlusion, sensor dropout, wheel rollers, force closure,
+obstacles, hardware, or SysID added. Domain randomization is not real fidelity.
+
+Test: python test_domain.py plus test_ui.py and prior check; actual randomized
+physics and convergence NOT_RUN. Source JS parse and DOM IDs checked.
