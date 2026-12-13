@@ -27,7 +27,11 @@ class Session:
         self.root = root.resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.lockfile = (self.root/".ui.lock").open("a")
-        fcntl.flock(self.lockfile, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(self.lockfile, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.lockfile.close()
+            raise
         self.lock = threading.RLock()
         self.process = None
         self.directory = None
@@ -67,6 +71,11 @@ class Session:
             policy = None
             if mode == "evaluate" or (mode == "view" and payload.get("policy")):
                 policy = self.policy(payload.get("policy"))
+            if mode == "evaluate":
+                prior = read_json(policy.parent/"config.json") or {}
+                trained_seed = prior.get("seed")
+                if isinstance(trained_seed, int) and seed <= trained_seed < seed + episodes:
+                    raise ValueError("Evaluation seed range overlaps training seed")
             directory = self.root/("run-"+secrets.token_hex(8))
             directory.mkdir(mode=0o700)
             (directory/"config.json").write_text(json.dumps({"mode": mode, "steps": steps,
@@ -213,6 +222,9 @@ def main():
         p.error("Invalid port")
     session = Session(a.out)
     server = None
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupt)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", a.port), handler(session, a.port, secrets.token_hex(32)))
         print(f"CAR RL UI: http://127.0.0.1:{a.port}/ (Ctrl+C to stop)", flush=True)

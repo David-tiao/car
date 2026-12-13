@@ -19,8 +19,7 @@ projection of real simulator state, not a video. Training checks prior
 baseline, then PPO; only completed training publishes a usable policy.
 Training upper budget 2,048–1,000,000 transitions (round down to whole
 rollouts); CPU, seed and 1–100 evaluation episodes configurable. Evaluation
-uses seed 1000 onward, separate from default training seed 42; choose other
-training seeds with evaluation separation in mind. No automatic acceptance.
+uses seed 1000 onward, separate from default training seed 42; overlap with the recorded training seed is rejected. No automatic acceptance.
 No pause/resume or checkpoint recovery in V0.1. Stop discards incomplete
 policy but preserves logs and telemetry. A single UI instance per artifact
 directory and one owned worker; local-only HTTP port 8765, origin and session
@@ -34,7 +33,7 @@ metrics. CLI artifacts remain separate. State: IDLE → RUNNING → COMPLETE /
 FAILED, or STOPPING → STOPPED. Stop requests SIGTERM, escalates after 8s to
 owned process group only; host lifecycle/graphics testing pending.
 
-Test: `python sim2real/mujoco_rl/test_ui.py` for stdlib session guards;
+Test: `python sim2real/mujoco_rl/test_ui.py` for stdlib session guards and owned dummy-worker lifecycle;
 `node --check sim2real/mujoco_rl/ui/ui.js` for JS syntax;
 `bash sim2real/mujoco_rl/run.sh check` for existing simulator baseline.
 Acceptance: start console without training; reject invalid budget and double

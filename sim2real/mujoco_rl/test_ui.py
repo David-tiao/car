@@ -1,5 +1,9 @@
 """Stdlib tests; no simulator packages or hardware required."""
 import tempfile
+import subprocess
+import sys
+import time
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 from ui_server import Session, read_json
@@ -17,6 +21,28 @@ class SessionTest(unittest.TestCase):
                 self.assertEqual(session.snapshot()["runs"], [])
                 session.stop()
                 self.assertIsNone(read_json(Path(tmp)/"missing.json"))
+            finally:
+                session.close()
+
+    def test_owned_worker_stop_and_duplicate_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = Session(Path(tmp))
+            real_popen = subprocess.Popen
+            def worker(_cmd, **kwargs):
+                return real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+            try:
+                with patch("ui_server.subprocess.Popen", side_effect=worker):
+                    session.start({"mode":"check"})
+                    self.assertEqual(session.snapshot()["state"], "RUNNING")
+                    with self.assertRaises(ValueError):
+                        session.start({"mode":"check"})
+                session.stop()
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    if session.snapshot()["state"] == "STOPPED":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(session.snapshot()["state"], "STOPPED")
             finally:
                 session.close()
 

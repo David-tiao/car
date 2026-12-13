@@ -54,7 +54,7 @@ class Telemetry(BaseCallback):
                     "success": bool(info.get("is_success", False))})
                 self.history = self.history[-200:]
         self.publish()
-        return not self.stopped[0] and self.num_timesteps < self.budget
+        return not self.stopped[0]
 
     def _on_training_end(self):
         self.publish(force=True)
@@ -93,9 +93,7 @@ def main():
             callback = Telemetry(env, directory, budget, stopped)
             # Use SB3's whole-rollout stopping for normal completion; only stop
             # callback early on explicit cancellation.
-            callback.budget = budget + 1
             agent.learn(total_timesteps=budget, callback=callback)
-            callback.budget = budget
             callback.publish(force=True)
             if stopped[0]:
                 return 130
