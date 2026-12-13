@@ -63,7 +63,7 @@ class Session:
             if self.process is not None:
                 raise ValueError("A worker is already active")
             mode = payload.get("mode")
-            if mode not in ("train", "evaluate", "view", "check", "demo", "benchmark", "inspect", "infer", "export"):
+            if mode not in ("train", "evaluate", "view", "check", "demo", "benchmark", "inspect", "infer", "export", "sil"):
                 raise ValueError("Unknown mode")
             steps, seed, episodes = (payload.get("steps", 300000), payload.get("seed", 42),
                                      payload.get("episodes", 100))
@@ -71,7 +71,7 @@ class Session:
                 2048 <= steps <= 1000000 and 0 <= seed <= 2147483500 and 1 <= episodes <= 100):
                 raise ValueError("Invalid training budget, seed or episode count")
             policy = None
-            if mode in ("evaluate", "benchmark", "inspect", "infer", "export") or (mode in ("view", "demo") and payload.get("policy")):
+            if mode in ("evaluate", "benchmark", "inspect", "infer", "export") or (mode in ("view", "demo", "sil") and payload.get("policy")):
                 policy = self.policy(payload.get("policy"))
             if mode in ("evaluate", "benchmark"):
                 prior = read_json(policy.parent/"config.json") or {}
@@ -91,6 +91,8 @@ class Session:
                 cmd = [sys.executable, "-u", str(HERE/"model_lab.py"), mode, "--directory", str(directory)]
                 if observation is not None:
                     cmd.extend(["--observation", json.dumps(observation)])
+            elif mode == "sil":
+                cmd = [sys.executable, "-u", str(HERE/"sil_worker.py"), "--directory", str(directory), "--seed", str(seed)]
             elif mode in ("train", "evaluate", "demo", "benchmark"):
                 cmd = [sys.executable, "-u", str(HERE/"ui_worker.py"), mode,
                        "--directory", str(directory), "--steps", str(steps),

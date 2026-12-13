@@ -64,6 +64,9 @@ class CarPickEnv(gym.Env):
             return 1.0 + 10 * float(self.data.body("cube").xpos[2])
         return -6 * float(np.linalg.norm(self.delta()))
 
+    def advance_physics(self):
+        mujoco.mj_step(self.model, self.data)
+
     def step(self, action):
         a = np.asarray(action, dtype=np.float64)
         if a.shape != (5,) or not np.isfinite(a).all():
@@ -79,7 +82,7 @@ class CarPickEnv(gym.Env):
         if a[4] < -.5:
             self.data.eq_active[self.eq] = 0
         for _ in range(self.frame_skip):
-            mujoco.mj_step(self.model, self.data)
+            self.advance_physics()
             if self.physics_observer is not None:
                 mujoco.mj_forward(self.model, self.data)
                 self.physics_observer(self)

@@ -95,6 +95,20 @@ class SessionTest(unittest.TestCase):
             finally:
                 session.close()
 
+    def test_sil_routing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session=Session(Path(tmp))
+            real_popen=subprocess.Popen
+            def worker(cmd,**kwargs):
+                self.assertTrue(any(x.endswith("sil_worker.py") for x in cmd))
+                return real_popen([sys.executable,"-c","pass"],**kwargs)
+            try:
+                with patch("ui_server.subprocess.Popen",side_effect=worker):
+                    session.start({"mode":"sil"})
+                self.assertEqual(session.mode,"sil")
+            finally:
+                session.close()
+
     def test_instance_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
             session = Session(Path(tmp))

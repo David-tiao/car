@@ -102,9 +102,10 @@ function traceGraph(id,rows,keys,colors,unit){
 async function pollStm32(){
  try{
   const res=await fetch("/api/stm32",{cache:"no-store"});if(!res.ok)throw Error("HTTP");const r=await res.json();
-  if(!r.data&&r.run!==stm32Seen){stm32Seen=null;for(const id of ["motorChart","servoChart","pwmChart","liftChart"]){const c=$(id);c.getContext("2d").clearRect(0,0,c.width,c.height);}$("stm32Report").textContent="等待本次抓取演示完成";}
+  if(!r.data&&r.run!==stm32Seen){stm32Seen=null;for(const id of ["motorChart","servoChart","pwmChart","liftChart","silDutyChart"]){const c=$(id);c.getContext("2d").clearRect(0,0,c.width,c.height);}$("stm32Report").textContent="等待本次抓取演示完成";}
   if(r.data&&r.run!==stm32Seen){stm32Seen=r.run;const d=r.data,rows=d.preview;
    traceGraph("motorChart",rows,["lf_feedback_pps","rf_feedback_pps","lb_feedback_pps","rb_feedback_pps"],["#818cf8","#34d399","#fbbf24","#f87171"],"pulse/s");
+   traceGraph("silDutyChart",d.source==="ORIGINAL_C_SIL"?rows:[],["lf_duty","rf_duty","lb_duty","rb_duty"],["#818cf8","#34d399","#fbbf24","#f87171"],"signed duty");
    traceGraph("servoChart",rows,["servo1_target_deg","servo1_equivalent_deg"],["#818cf8","#34d399"],"deg");
    traceGraph("pwmChart",rows,["servo1_target_pwm_us"],["#fbbf24"],"us");
    traceGraph("liftChart",rows,["lift_relative_mm","lift_target_relative_mm"],["#818cf8","#34d399"],"mm");
@@ -115,12 +116,12 @@ async function pollStm32(){
 }
 pollStm32();
 function controls(){
-  for(const id of ["start","demo","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy","domain","evalDomain"]) $(id).disabled=busy||pending;
+  for(const id of ["start","demo","silDemo","silPolicy","check","preview","evaluate","play","nativePlay","benchmark","benchPolicy","benchN","benchSeed","modelPolicy","inspectModel","inferModel","exportModel","budget","seed","episodes","policy","domain","evalDomain"]) $(id).disabled=busy||pending;
   for(const b of document.querySelectorAll(".stop"))b.disabled=!busy||pending;
   if(!$("modelPolicy").value)for(const id of ["inspectModel","inferModel","exportModel"])$(id).disabled=true;
   for(const input of obsInputs)input.disabled=busy||pending;
   if(!$("benchPolicy").value)$("benchmark").disabled=true;
-  if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;$("nativePlay").disabled=true;}
+  if(!$("policy").value){$("evaluate").disabled=true;$("play").disabled=true;$("nativePlay").disabled=true;$("silPolicy").disabled=true;}
 }
 const profileNames={nominal:"标准",noise:"定位噪声",response:"指令衰减/延迟",combined:"综合干扰"};
 function renderBenchmark(b){
@@ -198,6 +199,8 @@ async function command(path,data){
 }
 const config=mode=>({mode,steps:Number($("budget").value),seed:mode==="evaluate"?1000:Number($("seed").value),episodes:Number($("episodes").value),domain:mode==="evaluate"?$("evalDomain").value: ["train","demo"].includes(mode)?$("domain").value:"nominal"});
 $("start").onclick=()=>{returnLive();command("/api/start",config("train"));};
+$("silDemo").onclick=()=>{returnLive();command("/api/start",config("sil"));};
+$("silPolicy").onclick=()=>{returnLive();document.querySelector('nav button[data-page="train"]').click();command("/api/start",{...config("sil"),policy:$("policy").value});};
 $("demo").onclick=()=>{returnLive();command("/api/start",config("demo"));};
 $("check").onclick=()=>command("/api/start",config("check"));
 $("preview").onclick=()=>command("/api/start",config("view"));

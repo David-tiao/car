@@ -1,4 +1,4 @@
-# CAR RL Console / V0.6
+# CAR RL Console / V0.7
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -185,3 +185,35 @@ Tests: python test_stm32_trace.py, source JS checks, MuJoCo demo acceptance
 and host integration pending. No dependencies added.
 
 V0.6 trace metadata identifies run, controller source, profile and seed. PWM target has its own plot; current run only. No historical result silently substituted. Source JS parse and DOM checks passed; local Python/Keil/MuJoCo tests not run.
+
+## Original-C software in the loop (V0.7)
+
+Host-only, explicit scripted or trusted PPO demonstration. Build the original
+STM32F4/Control/Motor.c and Hardware/bsp_servo.c from this worktree into a
+per-run shared library using cc, with isolated mock HAL registers and a
+case-sensitive Motor.h adapter. No target firmware files changed. Fixed
+firmware config guard, source hashes, compiler version and synthetic self-test
+before physics. Motor_Update at 1 ms; target updates at 10 ms after motor tick;
+Servo_Poll at 1 ms (host scheduling choice, not real measured main-loop rate).
+Encoder feedback estimated from planar velocity and integrated/quantized at
+native 1 ms, original C filter, ramp, PID and CCR output drive an equivalent
+wrench. Original ideal base velocity gains/bias disabled. Plant assumption:
+2 N per wheel at unit duty minus 2 N/(m/s) resistance, limited to ±2 N; no
+identified wheel rotor, back-EMF electrical or contact model. Servo1 actual
+C command CCR maps to provisional linear jaw actuator. Stepper equivalent
+lift rate 75 mm/s; no original stepper driver, PC7 waveform timing or Servo2/3
+mechanics. Virtual weld still used. No domain randomization for SIL yet.
+
+Use '原始 STM32 C 闭环演示' or PPO + STM32 C in policy evaluation; 3D replay
+and native 1 ms CSV with original C feedback/ramp/duty/CCR; preview 10 ms.
+A successful worker exit is not necessarily successful grasp. Existing PPO
+training remains nominal/domain ideal-drive; no SIL training enabled until
+feasibility validated. No target hardware connection, ROS, UART, flashing,
+physical PWM, firmware branch edits or hardware-in-loop.
+
+Standalone synthetic firmware kernel check (does not need MuJoCo):
+`bash sim2real/mujoco_rl/run.sh sil-check`. Requires host cc, original source
+and Python stdlib. Acceptance: compile with -Werror, verify sign/5 ms window,
+PWM saturation, servo ramp and endpoint; then run a nominal 3D demo and inspect
+C PWM, encoder and servo data; compare actual success and trajectory against
+ideal drive. Target MCU timing and physical plant remain unvalidated.
