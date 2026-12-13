@@ -6,7 +6,7 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(len(schema()["observation_order"]),19)
         self.assertEqual(len(vector(EXAMPLE,19)),19)
     def test_invalid(self):
-        for value in ([0]*18,[True]*19,[float("nan")]*19,[float("inf")]*19,["0"]*19):
+        for value in ([0]*18,[True]*19,[float("nan")]*19,[float("inf")]*19,[10**400]*19,["0"]*19):
             with self.assertRaises(ValueError):
                 vector(value,19)
     def test_mapping(self):

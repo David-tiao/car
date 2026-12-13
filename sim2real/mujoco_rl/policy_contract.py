@@ -16,6 +16,8 @@ def vector(values, size):
         raise ValueError(f"Expected {size} numeric values")
     if any(type(x) not in (int,float) for x in values):
         raise ValueError("Numeric values required")
+    if any(abs(x)>1000 for x in values):
+        raise ValueError("Out-of-contract value")
     out = [float(x) for x in values]
     if not all(math.isfinite(x) and abs(x)<=1000 for x in out):
         raise ValueError("Nonfinite or out-of-contract value")

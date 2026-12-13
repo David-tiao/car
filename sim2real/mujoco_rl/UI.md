@@ -128,3 +128,5 @@ Verification: python test_policy_contract.py, python test_ui.py, node --check
 ui/ui.js; inspect trusted trained model, run offline inference, export and
 repeat vector verification on x86 and ARM64. Actual SB3/ONNX and browser E2E
 NOT_RUN at authoring. Reports and bundles remain in local per-run output.
+
+V0.4 review: offline verifier requires exact file inventory, fixed error threshold, input/output names, dimensions and FP32 types, and validates vector count; rejects nonfinite/oversized observations. Model page reports current session jobs only, not a historical report browser. Source JS syntax/DOM checks PASS; Python tests and real export NOT_RUN.

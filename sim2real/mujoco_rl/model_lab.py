@@ -105,12 +105,13 @@ def export(agent,path,output):
     for source,obs in observations:
         expected=agent.predict(obs,deterministic=True)[0]
         actual=session.run(["action"],{"observation":obs[None,:].astype(np.float32)})[0][0]
-        if not np.isfinite(actual).all() or np.max(np.abs(actual))>1.000001:
+        if (expected.shape!=(5,) or actual.shape!=(5,) or not np.isfinite(expected).all()
+            or not np.isfinite(actual).all() or np.max(np.abs(actual))>1.000001):
             raise ValueError("Invalid exported action")
         errors.append(float(np.max(np.abs(actual-expected))))
         cases.append({"source":source,"observation":obs.tolist(),"expected":expected.tolist()})
     atol=1e-5
-    if max(errors)>atol:
+    if not errors or not np.isfinite(errors).all() or max(errors)>atol:
         raise ValueError(f"ONNX parity failed: {max(errors)}")
     timings=[]
     for _ in range(200):

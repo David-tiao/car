@@ -20,15 +20,19 @@ def main():
     manifest=json.loads((root/"manifest.json").read_text())
     if manifest["status"]!="VERIFIED_OFFLINE_ONLY":
         raise ValueError("Unverified bundle")
+    required={"policy.onnx","vectors.json","contract.json","offline_infer.py","policy_contract.py"}
+    if set(manifest["files"])!=required or manifest["atol"]!=1e-5:
+        raise ValueError("Unexpected bundle contract")
     for name,digest in manifest["files"].items():
-        if name not in ("policy.onnx","vectors.json","contract.json","offline_infer.py","policy_contract.py"):
-            raise ValueError("Unexpected bundle entry")
         if sha(root/name)!=digest:
             raise ValueError("Digest mismatch: "+name)
     options=ort.SessionOptions()
     options.intra_op_num_threads=1
     session=ort.InferenceSession(str(root/"policy.onnx"),sess_options=options,providers=["CPUExecutionProvider"])
-    if session.get_inputs()[0].shape!=[1,19] or session.get_outputs()[0].shape!=[1,5]:
+    inputs,outputs=session.get_inputs(),session.get_outputs()
+    if (len(inputs)!=1 or len(outputs)!=1 or inputs[0].name!="observation" or outputs[0].name!="action"
+        or inputs[0].shape!=[1,19] or outputs[0].shape!=[1,5]
+        or inputs[0].type!="tensor(float)" or outputs[0].type!="tensor(float)"):
         raise ValueError("Unexpected model shape")
     def predict(obs):
         y=session.run(["action"],{"observation":np.asarray(vector(obs,19),dtype=np.float32)[None,:]})[0]
@@ -37,8 +41,11 @@ def main():
         return y[0]
     cases=json.loads((root/"vectors.json").read_text())
     errors=[]
+    if len(cases)!=manifest["samples"] or not 72<=len(cases)<=320:
+        raise ValueError("Unexpected vector count")
     for row in cases:
-        errors.append(float(np.max(np.abs(predict(row["observation"])-np.asarray(row["expected"])))))
+        expected=np.asarray(vector(row["expected"],5))
+        errors.append(float(np.max(np.abs(predict(row["observation"])-expected))))
     if not errors or max(errors)>manifest["atol"]:
         raise ValueError("Parity verification failed")
     timings=[]

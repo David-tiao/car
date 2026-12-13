@@ -173,6 +173,7 @@ $("check").onclick=()=>command("/api/start",config("check"));
 $("preview").onclick=()=>command("/api/start",config("view"));
 function modelCommand(mode,extra={}){
  $("modelStatus").textContent=mode+" · 请求中";
+ if(mode==="inspect"){inspected=null;$("weightLayer").replaceChildren();heatmap();for(const id of ["paramTotal","paramActor","paramCritic"])$(id).textContent="—";$("weightStats").textContent="读取中";$("architecture").textContent="";}
  if(mode==="infer")$("inference").textContent="计算中";
  if(mode==="export")$("exportReport").textContent="导出与校验中";
  command("/api/start",{...config(mode),policy:$("modelPolicy").value,...extra});
