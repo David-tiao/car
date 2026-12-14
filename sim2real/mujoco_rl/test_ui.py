@@ -6,7 +6,48 @@ import time
 from unittest.mock import patch
 import unittest
 from pathlib import Path
-from ui_server import Session, read_json
+from ui_server import Session, read_json, handler
+from http.server import ThreadingHTTPServer
+from http.client import HTTPConnection
+from threading import Thread
+
+class HostAliasTest(unittest.TestCase):
+    def test_alias_origin_and_token(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session=Session(Path(tmp))
+            server=ThreadingHTTPServer(("127.0.0.1",0),handler(session,0,"test-token"))
+            port=server.server_address[1]
+            server.RequestHandlerClass=handler(session,port,"test-token")
+            thread=Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            def request(method,host,origin=None,token="test-token"):
+                conn=HTTPConnection("127.0.0.1",port,timeout=3)
+                headers={"Host":host,"X-Car-Token":token}
+                if origin is not None:
+                    headers["Origin"]=origin
+                try:
+                    conn.request(method,"/api/session" if method=="GET" else "/api/stop",
+                                 body=None if method=="GET" else "{}",headers=headers)
+                    response=conn.getresponse()
+                    response.read()
+                    return response.status
+                finally:
+                    conn.close()
+            try:
+                alias=f"car.localhost:{port}"
+                fallback=f"127.0.0.1:{port}"
+                for host in (alias,fallback):
+                    self.assertEqual(request("GET",host),200)
+                    self.assertEqual(request("POST",host,"http://"+host),200)
+                self.assertEqual(request("GET",f"example.com:{port}"),403)
+                self.assertEqual(request("POST",alias,"http://"+fallback),403)
+                self.assertEqual(request("POST",alias,"http://"+alias,"wrong"),403)
+                self.assertEqual(request("POST",alias),403)
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+                server.server_close()
+                session.close()
 
 class SessionTest(unittest.TestCase):
     def test_budget_and_policy_rejection(self):

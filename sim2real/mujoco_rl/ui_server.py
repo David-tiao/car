@@ -193,7 +193,10 @@ class Session:
             self.refresh()
         self.lockfile.close()
 
+LOCAL_HOSTS = ("car.localhost", "127.0.0.1")
+
 def handler(session, port, token):
+    allowed_hosts = {f"{name}:{port}" for name in LOCAL_HOSTS}
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code, body, mime="application/json"):
             if not isinstance(body, bytes):
@@ -208,7 +211,7 @@ def handler(session, port, token):
             self.wfile.write(body)
 
         def valid_host(self):
-            return self.headers.get("Host") == f"127.0.0.1:{port}"
+            return self.headers.get("Host") in allowed_hosts
 
         def do_GET(self):
             if not self.valid_host():
@@ -241,7 +244,7 @@ def handler(session, port, token):
             self.reply(200, (HERE/"ui"/name).read_bytes(), mime)
 
         def do_POST(self):
-            if (not self.valid_host() or self.headers.get("Origin") != f"http://127.0.0.1:{port}"
+            if (not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}"
                     or self.headers.get("X-Car-Token") != token):
                 return self.reply(403, {"error": "Invalid local session"})
             try:
@@ -276,7 +279,8 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     try:
         server = ThreadingHTTPServer(("127.0.0.1", a.port), handler(session, a.port, secrets.token_hex(32)))
-        print(f"CAR RL UI: http://127.0.0.1:{a.port}/ (Ctrl+C to stop)", flush=True)
+        print(f"CAR RL UI: http://car.localhost:{a.port}/ (Ctrl+C to stop)", flush=True)
+        print(f"Local fallback: http://127.0.0.1:{a.port}/", flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

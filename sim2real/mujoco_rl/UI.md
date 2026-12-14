@@ -12,7 +12,7 @@ From repository root (existing compatible RL interpreter, clean non-ROS shell):
 ```bash
 bash sim2real/mujoco_rl/run.sh ui
 ```
-Open http://127.0.0.1:8765/ locally. Start explicitly, stop via UI or Ctrl+C
+Open http://car.localhost:8765/ locally (fallback http://127.0.0.1:8765/). Start explicitly, stop via UI or Ctrl+C
 in the server terminal. No auto-install, no automatic training on launch.
 Interactive browser 3D uses actual MuJoCo geom_xpos/geom_xmat, sizes and RGBA;
 CPU perspective projection of boxes/cylinders (not the native MuJoCo renderer).
@@ -231,3 +231,8 @@ QR and random obstacles not positioned; field station geometry provisional.
 3D overview is a visual-only reference layer, cleared by focus/reset/follow.
 It does not add physical obstacles, alter reset/start location or reward, or
 implement rule enforcement. Existing single-cube training is unchanged.
+
+Local UI address: car.localhost:8765; existing IPv4 loopback fallback retained.
+The server still binds only 127.0.0.1. Exact Host allowlist, same-host Origin
+and session token required for POST. No DNS/hosts edits or network exposure.
+If local browser cannot resolve the alias, use the IPv4 fallback.

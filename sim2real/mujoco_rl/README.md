@@ -42,5 +42,5 @@ Runtime acceptance pending: authoring environment lacks MuJoCo/Gymnasium/SB3.
 
 ## Training UI
 
-Run `bash sim2real/mujoco_rl/run.sh ui` and open http://127.0.0.1:8765/.
+Run `bash sim2real/mujoco_rl/run.sh ui` and open http://car.localhost:8765/ (fallback http://127.0.0.1:8765/).
 See [UI design, lifecycle and acceptance](UI.md). No automatic training or install.
