@@ -6,6 +6,7 @@
 
 | 文件 | 内容 | 面向 |
 | --- | --- | --- |
+| [机械臂设计与抓取（参考方案）](arm-design-reference.md) | 当前机构边界、七轴参考参数、冗余 IK、重力补偿及分阶段验收 | 机械、电控、算法 |
 | [项目当前进度](PROJECT_STATUS.md) | 当前目标、各子系统状态、完成/未完成清单、主要风险 | 队长、项目管理、所有成员 |
 | [整体架构与算法](ARCHITECTURE_AND_ALGORITHMS.md) | MCU、OpenMV、ROS2、地图规划、四模式网页、运动学/视觉/状态机算法 | 视觉、电控、ROS2、前端 |
 | [通信协议与数据流](PROTOCOLS_AND_DATA_FLOW.md) | V4/V5、ULog43、CAR-LINK、ROS2、HTTP、数据分类与单位、安全边界 | 联调负责人 |
