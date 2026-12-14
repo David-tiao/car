@@ -1,4 +1,4 @@
-# CAR RL Console / V0.7
+# CAR RL Console / V0.8
 
 Design reference (visual inspiration, independently written):
 David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
@@ -217,3 +217,17 @@ and Python stdlib. Acceptance: compile with -Werror, verify sign/5 ms window,
 PWM saturation, servo ramp and endpoint; then run a nominal 3D demo and inspect
 C PWM, encoder and servo data; compare actual success and trajectory against
 ideal drive. Target MCU timing and physical plant remain unvalidated.
+
+## Field and rules (V0.8)
+
+One read-only page and one training-camera overview button. Both map views
+read the existing installed V5 coordinates from algorithm/car_ws/maps/competition_v1/zones.json;
+no duplicate geometry file, new dependency, or backend control mode. The map
+shows four yellow keepouts, two start areas, raw disk, storage/processing rings.
+The rules are deliberately concise, derived from STM32F4/docs/DECISIONS.md D012
+and competition_v1/README.md, not a newly verified official scoring rulebook.
+Original PDF item/rule/item.pdf is not decoded in this authoring session.
+QR and random obstacles not positioned; field station geometry provisional.
+3D overview is a visual-only reference layer, cleared by focus/reset/follow.
+It does not add physical obstacles, alter reset/start location or reward, or
+implement rule enforcement. Existing single-cube training is unchanged.

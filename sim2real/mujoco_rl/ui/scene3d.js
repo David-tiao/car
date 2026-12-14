@@ -35,8 +35,9 @@ const CarScene3D = (() => {
       for(const name of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(name,()=>{drag=null;});
       canvas.addEventListener("wheel",e=>{e.preventDefault();this.distance=clamp(this.distance*Math.exp(e.deltaY*.001),.48,7);this.draw();},{passive:false});
     }
-    reset(){this.az=-.9;this.el=.62;this.distance=1.05;this.target=[.55,.4,.08];this.follow=true;if(this.frame)this.focus();else this.draw();}
-    focus(){if(this.frame)this.target=add(this.frame.base,[.12,0,.10]);this.draw();}
+    reset(){this.field=null;this.az=-.9;this.el=.62;this.distance=1.05;this.target=[.55,.4,.08];this.follow=true;if(this.frame)this.focus();else this.draw();}
+    focus(){this.field=null;if(this.frame)this.target=add(this.frame.base,[.12,0,.10]);this.draw();}
+    fieldOverview(zones){this.field=zones;this.follow=false;this.target=[1.2,1.2,0];this.az=-Math.PI/2;this.el=1.25;this.distance=4.8;this.draw();}
     basis(){const offset=[Math.cos(this.el)*Math.cos(this.az),Math.cos(this.el)*Math.sin(this.az),Math.sin(this.el)];const eye=add(this.target,mul(offset,this.distance)),forward=unit(sub(this.target,eye)),right=unit(cross(forward,[0,0,1])),up=cross(right,forward);return {eye,forward,right,up};}
     set(frame){this.frame=frame;if(frame&&this.follow)this.target=add(frame.base,[.12,0,.10]);this.draw();}
     draw(){
@@ -45,8 +46,21 @@ const CarScene3D = (() => {
       const {eye,forward,right,up}=this.basis(), focal=h*.95;
       const project=p=>{const d=sub(p,eye),z=dot(d,forward);return z>.025?[w/2+focal*dot(d,right)/z,h/2-focal*dot(d,up)/z,z]:null;};
       const line=(a,b,color)=>{const p=project(a),q=project(b);if(!p||!q)return;x.strokeStyle=color;x.lineWidth=1;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke();};
+      if(this.field){
+        // Flat reference markings only, not MuJoCo collision geometry.
+        const tile=(points,color)=>{const p=points.map(project);if(p.some(v=>!v))return;x.beginPath();p.forEach((v,i)=>i?x.lineTo(v[0],v[1]):x.moveTo(v[0],v[1]));x.closePath();x.fillStyle=color;x.fill();};
+        const rect=(r,color)=>tile([[r[0],r[1],0],[r[2],r[1],0],[r[2],r[3],0],[r[0],r[3],0]],color);
+        rect([0,0,2.4,2.4],"#55565b");
+        for(const r of this.field.yellow)rect(r,"#d8cc58");
+        for(const r of this.field.blue)rect(r,"#315cda");
+        for(const r of this.field.work)rect(r,"#e6e6e6");
+        const circle=(cx,cy,r,color)=>tile(Array.from({length:40},(_,i)=>[cx+r*Math.cos(i*Math.PI/20),cy+r*Math.sin(i*Math.PI/20),0]),color);
+        const d=this.field.raw_disk;circle(...d.center,d.radius,"#fff1cb");
+        for(const [cx,cy,color] of [...this.field.storage_rings,...this.field.process_rings]){circle(cx,cy,.03,color);circle(cx,cy,.021,"#e6e6e6");}
+      }
       for(let i=0;i<=24;i++){const v=i/10;line([v,0,0],[v,2.4,0],i%5===0?"#52525b":"#27272a");line([0,v,0],[2.4,v,0],i%5===0?"#52525b":"#27272a");}
-      if(!this.frame){x.fillStyle="#a1a1aa";x.font="18px sans-serif";x.fillText("启动抓取演示或训练以加载 MuJoCo 模型",25,35);return;}
+      if(this.field){x.fillStyle="#fafafa";x.font="15px sans-serif";x.fillText("赛场参考层 · 非物理约束",14,48);}
+      if(!this.frame){if(!this.field){x.fillStyle="#a1a1aa";x.font="18px sans-serif";x.fillText("启动抓取演示或训练以加载 MuJoCo 模型",25,35);}return;}
       const faces=[];
       for(const g of this.frame.solids){
         for(const face of mesh(g)){

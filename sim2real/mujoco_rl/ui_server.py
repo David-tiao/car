@@ -213,6 +213,12 @@ def handler(session, port, token):
         def do_GET(self):
             if not self.valid_host():
                 return self.reply(403, {"error": "Local console only"})
+            if self.path == "/api/field":
+                # Canonical installed V5 project map, not an arbitrary file endpoint.
+                zones = read_json(HERE.parents[1]/"algorithm/car_ws/maps/competition_v1/zones.json")
+                if zones is None:
+                    return self.reply(503, {"error": "Project field map unavailable"})
+                return self.reply(200, zones)
             if self.path == "/api/status":
                 return self.reply(200, session.snapshot())
             if self.path == "/api/stm32":

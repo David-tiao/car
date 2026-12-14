@@ -20,6 +20,24 @@ function graph(id, values, color, bounds){
   x.fillStyle="#a1a1aa";x.fillText("最近 "+values.length+" 回合",45,h-5);
 }
 const view=new CarScene3D.View($("scene"));
+let fieldZones=null;
+function drawField(z){
+ const c=$("fieldMap"),x=c.getContext("2d"),s=240,ox=52,oy=642;
+ const px=v=>ox+v*s,py=v=>oy-v*s;
+ x.clearRect(0,0,c.width,c.height);x.fillStyle="#101014";x.fillRect(0,0,c.width,c.height);
+ function rect(r,color){x.fillStyle=color;x.fillRect(px(r[0]),py(r[3]),(r[2]-r[0])*s,(r[3]-r[1])*s);x.strokeStyle="#3f3f46";x.lineWidth=1;x.strokeRect(px(r[0]),py(r[3]),(r[2]-r[0])*s,(r[3]-r[1])*s);}
+ function label(t,a,b,color="#18181b",size=15){x.font=size+"px sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillStyle=color;x.fillText(t,px(a),py(b));}
+ function circle(a,b,r,color,stroke=false){x.beginPath();x.arc(px(a),py(b),s*r,0,Math.PI*2);if(stroke){x.strokeStyle=color;x.lineWidth=4;x.stroke();}else{x.fillStyle=color;x.fill();}}
+ rect([0,0,...z.field_size],"#a1a1aa");
+ z.yellow.forEach(r=>rect(r,"#f1e66b"));z.blue.forEach((r,i)=>{rect(r,"#315cda");label("启停区"+(i+1),(r[0]+r[2])/2,(r[1]+r[3])/2,"#fff",13);});
+ z.work.forEach(r=>rect(r,"#fafafa"));
+ circle(...z.raw_disk.center,z.raw_disk.radius,"#fff1cb");
+ for(const [a,b,color] of [...z.storage_rings,...z.process_rings])circle(a,b,.03,color,true);
+ label("原料区",1.2,2.17);label("暂存区",.31,1.2);label("粗加工区",1.2,.25);label("田字形禁行区",1.2,1.2);label("2.4 m",1.2,-.13,"#d4d4d8");
+ x.save();x.translate(19,py(1.2));x.rotate(-Math.PI/2);x.fillStyle="#d4d4d8";x.font="15px sans-serif";x.textAlign="center";x.fillText("2.4 m",0,0);x.restore();
+}
+(async()=>{try{const r=await fetch("/api/field",{cache:"no-store"});if(!r.ok)throw Error("map");const z=await r.json();if(z.field_size?.join()!=="2.4,2.4"||z.yellow?.length!==4||z.blue?.length!==2||z.work?.length!==2)throw Error("map schema");drawField(z);fieldZones=z;$("fieldOverview").disabled=false;$("fieldStatus").textContent="坐标来源：competition_v1/zones.json";}catch(e){$("fieldStatus").textContent="项目地图读取失败；未使用替代坐标";}})();
+$("fieldOverview").onclick=()=>{if(fieldZones){view.fieldOverview(fieldZones);$("follow").textContent="跟随小车：关";}};
 let liveFrame=null,replay=null,replayRun=null,liveRun=null,playTimer=null,replaying=false;
 function showFrame(p){
   view.set(p);
@@ -30,7 +48,7 @@ function showFrame(p){
 }
 $("focus").onclick=()=>view.focus();
 $("cameraReset").onclick=()=>view.reset();
-$("follow").onclick=()=>{view.follow=!view.follow;showFrame(view.frame);};
+$("follow").onclick=()=>{view.follow=!view.follow;if(view.follow)view.field=null;showFrame(view.frame);};
 function pauseReplay(){clearTimeout(playTimer);playTimer=null;$("replayPlay").textContent="播放";}
 function seek(i){if(!replay)return;const n=Math.max(0,Math.min(replay.frames.length-1,i));$("timeline").value=n;showFrame(replay.frames[n]);$("replayTime").textContent=fmt(replay.frames[n].time,2)+" s / "+fmt(replay.frames.at(-1).time,2)+" s · "+(replay.success?"任务成功":"任务未成功");}
 function tickReplay(){const n=Number($("timeline").value);if(n>=replay.frames.length-1){pauseReplay();return;}seek(n+1);playTimer=setTimeout(tickReplay,1000*replay.dt/Number($("replaySpeed").value));}

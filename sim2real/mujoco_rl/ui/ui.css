@@ -5,3 +5,5 @@
 #bench article{margin-bottom:14px}.bench-table{overflow-x:auto}#benchChart{max-width:100%;height:auto}
 
 #model article{margin-bottom:14px}.obs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}.obs-fields label{margin:3px 0;font-size:11px}.obs-fields input{margin-top:3px}#weightMap{image-rendering:pixelated}
+
+.field-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}.field-layout article{min-width:0}.field-layout canvas{max-width:620px;margin:8px auto}.field-rules ol,.field-rules ul{padding-left:21px;margin:10px 0 18px}.field-rules li{font-size:13px;line-height:1.65;margin:9px 0}.field-rules li p{margin:2px 0 0;font-size:13px}.field-rules h2:not(:first-child){border-top:1px solid #27272a;padding-top:16px}.field-legend{display:flex;gap:12px;flex-wrap:wrap;color:#d4d4d8;font-size:12px}.field-yellow{color:#f1e66b}.field-blue{color:#93b4ff}.field-note{border-top:1px solid #27272a;padding-top:10px} @media(max-width:900px){.field-layout{grid-template-columns:1fr}}
