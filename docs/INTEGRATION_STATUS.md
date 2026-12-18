@@ -152,3 +152,36 @@ READY_PICK with navigation_authorized=false and hardware_authorized=false.
 Add tests to full CI. ROS2 runtime, physical scanning and calibration NOT_RUN.
 The branch's bidirectional motion link, USART2 change and OpenMV/STM32 mode
 contracts remain held for explicit compatible design selection and validation.
+
+
+## Owner-approved hardware selection (2026-12-18)
+
+Owner selected the existing main hardware and control contract. Retain
+main STM32/OpenMV firmware, USART2 logging, USART3 vision, existing motor/PID,
+real-time scheduling, calibration and direct-button behavior. Do not activate
+RL mission variants, preliminary QR/task gate changes, Pi motion/USART2 mode,
+or new serial interfaces. All source versions remain recoverable from the
+verified rollback tags, and only selected reviewed offline/read-only code is
+integrated. This is a selective integration, not an indiscriminate merge of
+all source histories. The separate main Keil project remains the authority.
+See [branch audit](INTEGRATION_BRANCH_AUDIT.md) for exact dispositions.
+
+## Phase 3A CI confirmation
+
+Exact candidate `6e2ef3ab2f0e43efcbd592bca0386aba03d7d7e8`:
+[offline/GCC/RL workflow](https://github.com/David-tiao/car/actions/runs/50264085463)
+SUCCESS for all three jobs; actual MuJoCo scripted 10/10 checks PASS, 2048
+PPO timesteps and policy.zip creation PASS on CPU. Short-run execution is not
+policy-quality validation. [Native PC/ARM64 workflow](https://github.com/David-tiao/car/actions/runs/50264085439)
+SUCCESS for both. [Gazebo Fortress/Harmonic runtime](https://github.com/David-tiao/car/actions/runs/50264085472)
+was still running when checked. No physical launch or firmware flash.
+
+## Phase 3B: preliminary SIM-only compatibility and actual browser gate
+
+Select three exact preliminary Gazebo source blobs supporting independent
+expected obstacle counts (default 2 unchanged; 1/3 are additional tested SIM
+cases); local fixture 14/14 static tests PASS. Existing dedicated loopback
+ROS domain 84, simulated time, and /car_gz command namespaces retained.
+No STM32 or OpenMV changes from this branch. Add actual Chromium CI smoke
+(loopback, blocks all non-read HTTP), checks 7 shared Studio routes,
+2D/3D toggle and 7 RL tabs, screenshots; not yet executed at this checkpoint.
