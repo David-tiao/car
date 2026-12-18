@@ -49,8 +49,11 @@ def handle(handler, root=ROOT):
     try:
         peer = ipaddress.ip_address(handler.client_address[0])
         host = urlsplit("//" + handler.headers.get("Host", "")).hostname
-        allowed = peer.is_loopback and host in ("localhost", "127.0.0.1", "::1")
+        allowed = peer.is_loopback and host in ("localhost", "127.0.0.1", "::1", "car.localhost")
     except ValueError:
+        allowed = False
+    origin = handler.headers.get("Origin")
+    if origin is not None and origin != "http://" + handler.headers.get("Host", ""):
         allowed = False
     if not allowed:
         handler.respond_json(403, {"error": "local access only"})

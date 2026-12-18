@@ -73,3 +73,6 @@ body.car-studio{
 @media(max-width:1100px){body.car-studio{--cs-rail-width:158px}.car-studio .compact-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.car-studio .studio .cs-rl-grid{grid-template-columns:minmax(0,1fr)}.car-studio .studio .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:900px){body.car-studio{--cs-rail-width:0px}.car-studio .cs-rail{position:static;width:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--cs-line)}.car-studio .cs-links{display:flex;flex-wrap:wrap}.car-studio .cs-nav-label,.car-studio .cs-rail-footer{display:none}.car-studio .app-shell,.car-studio .studio{padding:0 10px 12px}.car-studio .compact-workspace{grid-template-columns:1fr}.car-studio .compact-visual .map-frame{max-width:min(100%,620px)}}
 @media(max-width:600px){.car-studio .studio .metrics{grid-template-columns:1fr}.car-studio .studio .view-grid{grid-template-columns:1fr}.car-studio .topbar{flex-wrap:wrap}}
+
+/* The shared rail exposes the comparison link; keep fallback navigation only before mount. */
+.car-studio #carModeSwitch>a{display:none!important}

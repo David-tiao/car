@@ -3,7 +3,17 @@
   'use strict';
   const NS='http://www.w3.org/2000/svg', FIELD=2.4, SCALE=680/FIELD, NAV_STEP=.05, BLOCK_DIAMETER=.05, CLEARANCE=0, DEFAULT_GRID_STEP=.48;
   const $=id=>document.getElementById(id);
-  const POS={yellow:[[.55,.55,1,1],[1.4,.55,1.85,1],[.55,1.4,1,1.85],[1.4,1.4,1.85,1.85]],blue:[[2.1,2.1,2.4,2.4],[2.1,0,2.4,.3]],work:[[0,.91,.15,1.49],[.91,0,1.49,.15]],raw:{x:1.2,y:2.4,radius:.15},storage:[[.08,1.34],[.08,1.2],[.08,1.06]],process:[[1.05,.08],[1.2,.08],[1.35,.08]]};
+  // Shared installed competition_v1/zones.json; never substitute invented coordinates.
+  const zones=window.CarFieldZones;
+  if(!zones || zones.field_size?.join()!=="2.4,2.4"){
+    const banner=document.querySelector(".release-banner");
+    if(banner)banner.textContent="项目赛场地图不可用：规划已停用，请检查 zones.json 并刷新。";
+    for(const control of document.querySelectorAll("main button, main select, main input"))control.disabled=true;
+    return;
+  }
+  const POS={yellow:zones.yellow,blue:zones.blue,work:zones.work,
+    raw:{x:zones.raw_disk.center[0],y:zones.raw_disk.center[1],radius:zones.raw_disk.radius},
+    storage:zones.storage_rings.map(r=>r.slice(0,2)),process:zones.process_rings.map(r=>r.slice(0,2))};
   // 4 large 400x400 mm road sectors as marked 1–4 in the user's field diagram.
   const SLOTS=[
     {id:1,x:1.2,y:1.75,rect:[1,1.55,1.4,1.95],name:'上方主车道'},
@@ -20,7 +30,7 @@
   ];
   const state={obstacles:[],start:{x:2.25,y:2.25},goal:{x:.33,y:1.2},startZone:1,tool:'obstacle',mode:'mission',planner:'astar',goalPolicy:'other',
     robotWidth:.26,robotLength:.29,safetyMargin:0,navStep:NAV_STEP,gridStep:DEFAULT_GRID_STEP,velocity:.25,handling:.30,showGrid:true,pathView:'global',turnDirection:'cw',
-    runSource:(window.CarWebMode?.runSource||'simulation'),rotorDwell:4,rotorRate:45,rotorAngle:120,rawX:1.2,rawY:2.4,qrY:1.2,alignOffset:.015,alignSpeed:.04,alignYaw:2,armReach:.09,armSpeed:.1,ringFollow:true,
+    runSource:(window.CarWebMode?.runSource||'simulation'),rotorDwell:4,rotorRate:45,rotorAngle:120,rawX:POS.raw.x,rawY:POS.raw.y,qrY:1.2,alignOffset:.015,alignSpeed:.04,alignYaw:2,armReach:.09,armSpeed:.1,ringFollow:true,
     task:'156+123+516+231',plan:null, sim:null, turnOrigin:0};
   const shared={ready:false,inbound:false,dirty:false,pushing:false,revision:0,seq:0,timer:null};
   // Live mode is display-only. The ROS bridge is the ONLY publisher of /api/telemetry.
@@ -241,7 +251,7 @@
     POS.yellow.forEach(r=>worldRect(layer,r,{fill:'#f3edc6',stroke:'#d7c99f','stroke-width':'1.4'}));
     POS.blue.forEach(r=>worldRect(layer,r,{fill:'#184bfb',stroke:'#123fc0','stroke-width':'1.8'}));
     POS.work.forEach(r=>worldRect(layer,r,{fill:'#fdfdfd',stroke:'#7a8590','stroke-width':'1.7'}));
-    node('circle',{cx:fx(state.rawX),cy:fy(state.rawY),r:.15*SCALE,fill:'#fffaf0',stroke:'#5e6870','stroke-width':2.1},layer);
+    node('circle',{cx:fx(state.rawX),cy:fy(state.rawY),r:POS.raw.radius*SCALE,fill:'#fffaf0',stroke:'#5e6870','stroke-width':2.1},layer);
     node('circle',{cx:fx(state.rawX),cy:fy(state.rawY),r:.102*SCALE,fill:'none',stroke:'#adada1','stroke-width':1.3,'stroke-dasharray':'4 4'},layer);
     for(const [key,rings] of [['process',POS.process],['storage',POS.storage]])rings.forEach(([x,y],i)=>{
       // color-coded physical rings are illustrative; score concentric rings are not modeled at millimetre accuracy.

@@ -73,3 +73,32 @@ Bento + Motion shared visual layer: six canonical workspaces; original presentat
 Verification: exact studio_motion.js blob b2f649db504a8247168923167d18f2735a578dcb compiled and passed 12 mock-DOM checks for default/persisted state, pointer bounds, leave, disable, touch/coarse input, OS override/restore, repeated mount and non-studio exclusion. Three HTML entries preserve IDs and load after studio_shell. Real browser rendering and full regression NOT_RUN.
 
 Motion V2: tested exact new CSS in an isolated Chromium 144 fixture (not full app): animation values changed over time for background/header/nav/perimeter, mock stop geometry and click unchanged, no map tint, off and reduced-motion checks passed. CSS blob expected ac2447b354b3c1f16aa328dcd9d5695baf7e51fc. JS syntax compiled; full real six-page browser regression and hardware NOT_RUN.
+
+## 2026-12-18 · PVM selective migration
+
+Authorized source feat/mujoco-rl-mvp @ dcd45cba2d586def60278d5883995eca6b7c4bde
+→ target dev/stm32-linux-rl @ f16ff0f64c4bb4846ceb4bf2e33bac8a93452e39. No
+whole-branch merge; preserve target's firmware, ROS adapters, RL-001 contract,
+BT10, report catalog and shared Studio theme. Add one local /rl workspace;
+canonical 480 mm field nodes; one 2D/3D canvas; independent worker artifacts.
+Target artifact root and default 8081 isolate original car. Existing cli
+`python algorithm/rl/dev.py ui` preflights existing environment, never installs;
+`ui --inspect-only` is explicitly read-only. See [UI](../../sim2real/mujoco_rl/UI.md).
+SIL compatibility: single-thread host IRQ-mask shim updated to match target
+servo code, target firmware bytes unchanged. Host C synthetic test PASS.
+Physical simulator, GUI browser, full physical task, trained policy and hardware
+remain NOT_RUN; no deployment or branch-merger acceptance.
+
+Verification in isolated target fixture (Python 3 runtime + Node + host GCC):
+97 original sim2real Python tests, 6 legacy report tests, 16 RL-001 contract/
+mission tests, 12 MuJoCo HTTP/dummy-worker tests and 10 policy/benchmark/trace
+unit tests all PASS (141 total; original four-mode tests included in 97).
+Six original/shared JavaScript regression scripts and two new RL mock-DOM/
+projection scripts PASS. Both inspect-only CLI entry points served all seven
+workspaces and canonical map/report endpoints; training API returned 503.
+Enabled server idle API returned 200; graceful SIGTERM PASS. Missing MuJoCo
+dependency preflight rejected startup; no dependency installation performed.
+SIL host compiler used actual verified target source blobs, 1000 synthetic ticks
+and nested mask check PASS. Real browser/physical dynamics, full model training,
+hardware, target board build and end-to-end deployment are NOT_RUN. No claim of
+full acceptance; complete these gates before merging PVM variants.

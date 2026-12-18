@@ -7,3 +7,11 @@
 实际入口（仓库根目录，使用已配置环境的 Python）：`python algorithm/rl/dev.py doctor`、`python algorithm/rl/dev.py test`、`python algorithm/rl/dev.py train --out PATH --steps N --seed S`、`python algorithm/rl/dev.py eval --model PATH --episodes N`。另有 `python algorithm/rl/dev.py mission-test` 与 `python algorithm/rl/dev.py compare --model PATH/policy.zip --episodes 100 --seed 20000 --out PATH/compare.json`（输出必须不存在，模型须可信且带 metadata.json）。这些是离线 smoke 命令，不能驱动实车。新增入口必须实际实现并验证，不以规划当作现成命令。
 
 开发权限：仅授权的 RL 分支范围，普通快进提交，不自动合并/覆盖其他分支，不上传私有 CAD、凭据、环境、大型数据和权重。保留原 PID、实时节拍、硬件资源与安全门；不得未经授权烧录或发运动指令。新接口和硬件修改先明确唯一控制所有者及安全合同，再单独验收。模型、实车、回放数据隔离，旧 URDF 占位模型不用于训练和控制。按规范记录基线、实际测试、差异和远程 SHA，未运行标记 NOT_RUN，禁止把软件通过写成物理通过。
+
+2026-12-18 authorized selective migration of MuJoCo/RL UI from feature
+dcd45cba2d586def60278d5883995eca6b7c4bde. See [migration and verification](docs/rl/roadmap.md),
+[UI-STD-001 V1.0](https://github.com/David-tiao/workplace/blob/main/docs/ui-design.md).
+Unified offline UI entry: `python algorithm/rl/dev.py ui`, read-only
+inspection: `python algorithm/rl/dev.py ui --inspect-only`. Preserve PVM and
+existing RL-001 reports; default port 8081, outputs under Car-linux-RL artifact
+root. No cross-variant full merge, firmware edits, or physical authorization.

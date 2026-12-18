@@ -1,4 +1,4 @@
-# 工创 Sim2Real 四运行集 · 安装与验收
+# 工创 Sim2Real · 四运行集与 RL 工作区安装验收
 
 本补丁保留项目根目录的 `sim2real/` 和原有 `car` 快捷命令，**不修改 STM32/OpenMV 固件**。测试和实车通过独立 HTTP 缓存隔离，网页保留原地图、路径算法和诊断内容。新增的页面路由为：
 
@@ -11,6 +11,10 @@
 
 原 `car` 命令仍在 8080 端口启动独立网站；首页 `/` 等价于纯模拟模式，新增四模式切换菜单。**不要把四套前端复制成四份项目**。所有页面共用 `sim2real/web/index.html`、`app.js`、`planner.js` 等已有资产。
 
+## RL 变体的统一 Car Studio
+
+原四运行集及现有导航策略对比、蓝牙调试保留；新增 /rl 为 MuJoCo 仿真工作区，不是实体控制模式。以下 8080 命令属于原版兼容说明，RL 开发请在登记的独立 Car-linux-RL 工作树使用 `python algorithm/rl/dev.py ui`，端口 8081，回环绑定；禁止切换正在合并的原版工作树。仅需浏览时用 `ui --inspect-only`。实际入口与验证见 [MuJoCo UI](../mujoco_rl/UI.md)。
+
 ## 1. 安装后，在 Ubuntu 上验收
 
 ```bash
@@ -18,7 +22,7 @@ cd ~/Desktop/car
 bash algorithm/car_ws/bash/web.sh doctor
 cd sim2real
 python3 -m unittest discover -s tests -p 'test_four_modes.py' -v
-# 安装了 Node.js 时额外验证四个前端入口
+# 安装了 Node.js 时额外验证五个运行模式路由
 node tests/test_mode_router.js
 ```
 

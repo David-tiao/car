@@ -38,3 +38,15 @@ Shared `studio_motion.css/js` extends the six canonical workspaces while retaini
 ## Motion V2: visible ambient motion
 
 User screenshot confirmed V1 loaded but effects were too weak. Add continuous violet/cyan ambient gradient, header light travel, selected navigation gradient and breathing perimeter on passive map/plot/wheel cards. Pointer glow is confined to perimeter for map and numeric cards. No moving control targets, no fabricated telemetry; off and system reduced-motion remain supported. Separate effects stylesheet loaded after the existing layer in all three entry pages; V2 label identifies fresh JS. Default layout and data/control logic unchanged.
+
+## MuJoCo workspace migration (2026-12-18)
+
+Seven shared Car Studio workspaces, including /rl. MuJoCo training, evaluation,
+paired benchmark, weights, offline SIL traces, experiment history and logs are
+subpanels within /rl, using shared studio_theme.css tokens, studio_shell.js rail,
+existing motion preference, and supplemental layout-only CSS. The original
+/rl_compare.html remains a separate read-only navigation experiment, with
+its schema and local report catalog unchanged. BlueTooth workspace remains
+read-only. /assets/field-config.js reads the canonical competition JSON for
+planner and MuJoCo 2D/3D field reference; MuJoCo collision model is not the
+competition simulator. No physical interfaces or tokens are relaxed.

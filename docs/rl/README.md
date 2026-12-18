@@ -13,3 +13,5 @@
 现阶段只进行架构、数据合同和验收设计；真实 CAD 未收到，物理模型、完整 HRL 和实车均 NOT_RUN。不得将继承的 OpenMV 版本部署说明误当作新 RL 变体的硬件授权。
 
 - [BT10 蓝牙调试](bluetooth.md)：只读协议与验收。
+
+- [MuJoCo MVP 和统一工作区](../../sim2real/mujoco_rl/README.md)：单物料虚拟夹取/提升，非正式 CAD 或完整 HRL；使用现有 RL 解释器运行 `python algorithm/rl/dev.py ui`（端口 8081）。

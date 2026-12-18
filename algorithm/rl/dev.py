@@ -3,6 +3,8 @@ import argparse
 import importlib.metadata as metadata
 import json
 import math
+import os
+import subprocess
 from pathlib import Path
 import sys
 
@@ -82,6 +84,10 @@ def main():
     comp.add_argument("--seed", type=int, default=20000)
     comp.add_argument("--out", type=Path, required=True)
     sub.add_parser("mission-test")
+    ui = sub.add_parser("ui", help="Start the shared local Car Studio MuJoCo workspace")
+    ui.add_argument("--port", type=int, default=8081)
+    ui.add_argument("--out", type=Path, default=Path.home()/"workspace/12_artifacts/Car-linux-RL/mujoco_ui")
+    ui.add_argument("--inspect-only", action="store_true", help="Read-only UI without MuJoCo worker or dependencies")
     train = sub.add_parser("train")
     train.add_argument("--out", type=Path, required=True)
     train.add_argument("--steps", type=int, default=10000)
@@ -90,6 +96,26 @@ def main():
     evaluate.add_argument("--model", type=Path, required=True)
     evaluate.add_argument("--episodes", type=int, default=20)
     args = parser.parse_args()
+    if args.command == "ui":
+        if not 1 <= args.port <= 65535:
+            parser.error("invalid port")
+        if not args.inspect_only:
+            if os.environ.get("ROS_DISTRO"):
+                parser.error("use an existing compatible non-ROS RL environment")
+            # Read-only, bounded dependency checks; never install or upgrade.
+            try:
+                subprocess.run([sys.executable, "-c",
+                    "import mujoco, gymnasium, stable_baselines3, numpy, torch; print('MuJoCo RL imports: PASS')"],
+                    check=True, timeout=60)
+                subprocess.run([sys.executable, "-m", "pip", "check"], check=True, timeout=60)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                print(f"RL environment preflight failed: {exc}; no server started.", file=sys.stderr)
+                return 1
+        server = Path(__file__).resolve().parents[2]/"sim2real/server.py"
+        cmd = [sys.executable, str(server), "--host", "127.0.0.1", "--port", str(args.port)]
+        if not args.inspect_only:
+            cmd.extend(["--enable-rl", "--rl-out", str(args.out.expanduser().resolve())])
+        os.execv(sys.executable, cmd)
     if args.command == "mission-test":
         import unittest
         from test_mission import MissionTests

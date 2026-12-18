@@ -74,3 +74,13 @@ curl -s http://127.0.0.1:8080/api/telemetry
 ## RL 分支简洁界面
 
 SIM / TEST / REAL / KEYBOARD 共用地图优先布局：核心状态与操作常显，设置、任务流程、诊断及 TEST 实验按需展开；点击 i 查看说明。Car RL Studio 仍从导航进入。仅表现层变化，原数据接口、模式隔离和安全约束保持不变。RL 本地启动：`python3 sim2real/server.py --host 127.0.0.1 --port 8081`（从 RL 仓库根目录执行），浏览 `/sim`、`/test`、`/real`、`/keyboard`、`/rl_compare.html`。不要将旧车的快捷命令误用于 RL 工作树。
+
+### MuJoCo 强化学习工作区（PVM-001 正式 RL 变体）
+
+在 `~/workspace/05_project_github/Car-linux-RL` 的 **dev/stm32-linux-rl** 分支，从仓库根目录以已有兼容 Python 执行：
+
+```bash
+"$HOME/miniconda3/envs/dl_env/bin/python" algorithm/rl/dev.py ui
+```
+
+打开 http://car.localhost:8081/rl（备用 http://127.0.0.1:8081/rl）。同一服务、Car Studio 灰色主题和七工作区导航：/sim、/test、/real、/keyboard、/rl、/rl_compare.html、/bluetooth.html。既有 RL-001 导航策略对比及 BT10 只读页面保留。8081 与原版 car 的 8080 隔离。若仅查看页面、不启动训练，使用 `ui --inspect-only`；普通本机 server 启动不会启用训练。训练/实车接口隔离，不允许公网代理。产物位于 `~/workspace/12_artifacts/Car-linux-RL/mujoco_ui`，既有 RL-001 报告路径不变。见 [MuJoCo UI](mujoco_rl/UI.md)。

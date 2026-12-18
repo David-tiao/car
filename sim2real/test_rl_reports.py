@@ -31,9 +31,9 @@ class ReportTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 read_report(self.root, key)
 
-    def request(self, path, peer='127.0.0.1', host='127.0.0.1:8080'):
+    def request(self, path, peer='127.0.0.1', host='127.0.0.1:8080', origin=None):
         responses = []
-        h = SimpleNamespace(path=path, client_address=(peer, 1234), headers={'Host': host},
+        h = SimpleNamespace(path=path, client_address=(peer, 1234), headers={'Host': host, **({'Origin': origin} if origin else {})},
                             respond_json=lambda code, body: responses.append((code, body)))
         self.assertTrue(handle(h, self.root))
         return responses[0]
@@ -41,10 +41,12 @@ class ReportTests(unittest.TestCase):
     def test_local(self):
         self.assertEqual(self.request('/api/rl/reports')[1]['reports'][0]['id'], self.key)
         self.assertEqual(self.request('/api/rl/report?id=' + self.key), (200, self.report))
+        self.assertEqual(self.request('/api/rl/reports', host='car.localhost:8081')[0], 200)
 
     def test_deny_remote_and_host(self):
         self.assertEqual(self.request('/api/rl/reports', peer='192.168.0.1')[0], 403)
         self.assertEqual(self.request('/api/rl/reports', host='example.com')[0], 403)
+        self.assertEqual(self.request('/api/rl/reports', origin='http://example.com')[0], 403)
 
     def test_invalid(self):
         self.assertEqual(self.request('/api/rl/report?id=../metadata.json')[0], 404)
