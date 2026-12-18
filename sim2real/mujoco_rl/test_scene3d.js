@@ -1,0 +1,31 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {View,mesh,world}=require("./ui/scene3d.js");
+const g={kind:"box",size:[1,2,3],pos:[4,5,6],mat:[0,-1,0,1,0,0,0,0,1]};
+assert.deepEqual(world(g,[1,2,3]),[2,6,9]);
+assert.equal(mesh(g).length,6);
+assert.equal(mesh({...g,kind:"cylinder",size:[.04,.015,0]}).length,26);
+assert.equal(mesh({...g,kind:"unknown"}).length,0);
+console.log("PASS: world transform, box and cylinder geometry");
+
+// Same canvas and actual frame, switch camera projection without changing field/frame.
+const ctx = new Proxy({}, {get:(o,k)=>o[k] || (()=>{})});
+const canvas = {width:900,height:560,getContext:()=>ctx,addEventListener:()=>{}};
+const view = new View(canvas);
+const zones = require("../../algorithm/car_ws/maps/competition_v1/zones.json");
+const frame = {base:[.5,.4,0],solids:[{...g,rgba:[.2,.6,.7,1]}],source:"TEST_FIXTURE",time:1};
+view.set(frame);
+view.fieldOverview(zones,true);
+assert.equal(view.topDown,true);
+assert.deepEqual(view.basis().right,[1,0,0]);
+assert.deepEqual(view.basis().up,[0,1,0]);
+assert.equal(view.field,zones);
+assert.equal(view.frame,frame);
+view.fieldOverview(zones,false);
+assert.equal(view.topDown,false);
+assert.equal(view.field,zones);
+assert.equal(view.frame,frame);
+view.focus();
+assert.equal(view.field,null);
+assert.equal(view.topDown,false);
+console.log("PASS: orthographic and perspective views share one field and frame");

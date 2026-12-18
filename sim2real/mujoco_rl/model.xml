@@ -1,0 +1,53 @@
+<mujoco model="car_pick_mvp">
+  <compiler angle="radian"/>
+  <option timestep="0.005" integrator="implicitfast"/>
+  <default>
+    <joint damping="0.2" armature="0.001"/>
+    <geom friction="0.8 0.01 0.001"/>
+    <default class="visual"><geom contype="0" conaffinity="0" density="0"/></default>
+  </default>
+  <worldbody>
+    <light pos="1.2 1.2 2.5"/>
+    <geom name="floor" type="plane" size="1.2 1.2 0.1" pos="1.2 1.2 0" rgba=".7 .72 .74 1"/>
+    <body name="base" pos="0 0 0">
+      <joint name="x" type="slide" axis="1 0 0" limited="false"/>
+      <joint name="y" type="slide" axis="0 1 0" limited="false"/>
+      <joint name="yaw" type="hinge" axis="0 0 1" limited="false"/>
+      <geom name="chassis" type="box" pos="0 0 .06" size=".12 .09 .025" mass="2" rgba=".12 .55 .7 1"/>
+      <geom class="visual" name="wheel_fl" type="cylinder" pos="0.093 0.11 .04" quat=".70710678 .70710678 0 0" size=".04 .015" rgba=".12 .12 .12 1"/>
+      <geom class="visual" name="wheel_fr" type="cylinder" pos="0.093 -0.11 .04" quat=".70710678 .70710678 0 0" size=".04 .015" rgba=".12 .12 .12 1"/>
+      <geom class="visual" name="wheel_rl" type="cylinder" pos="-0.093 0.11 .04" quat=".70710678 .70710678 0 0" size=".04 .015" rgba=".12 .12 .12 1"/>
+      <geom class="visual" name="wheel_rr" type="cylinder" pos="-0.093 -0.11 .04" quat=".70710678 .70710678 0 0" size=".04 .015" rgba=".12 .12 .12 1"/>
+      <geom class="visual" type="box" pos=".09 0 .14" size=".015 .015 .08" rgba=".65 .65 .65 1"/>
+      <body name="hand" pos=".19 0 .03">
+        <joint name="lift" type="slide" axis="0 0 1" range="0 .15" limited="true"/>
+        <inertial pos="0 0 0" mass=".15" diaginertia=".0002 .0002 .0002"/>
+        <geom class="visual" type="box" pos="-.065 0 0" size=".015 .06 .012" rgba=".8 .6 .15 1"/>
+        <site name="grasp_center" size=".006" rgba="0 1 0 .6"/>
+        <body name="finger_l" pos="0 .055 0">
+          <joint name="jaw_l" type="slide" axis="0 -1 0" range="0 .024" limited="true"/>
+          <geom type="box" size=".045 .006 .014" mass=".025" contype="0" conaffinity="0" rgba=".85 .6 .1 1"/>
+        </body>
+        <body name="finger_r" pos="0 -.055 0">
+          <joint name="jaw_r" type="slide" axis="0 1 0" range="0 .024" limited="true"/>
+          <geom type="box" size=".045 .006 .014" mass=".025" contype="0" conaffinity="0" rgba=".85 .6 .1 1"/>
+        </body>
+      </body>
+    </body>
+    <body name="cube" pos=".9 .4 .025">
+      <freejoint name="cube_free"/>
+      <geom type="box" size=".025 .025 .025" mass=".08" rgba=".9 .2 .16 1"/>
+    </body>
+  </worldbody>
+  <equality>
+    <weld name="virtual_grasp" body1="hand" body2="cube" active="false" relpose="0 0 0 1 0 0 0" solref=".03 1"/>
+  </equality>
+  <actuator>
+    <velocity name="drive_x" joint="x" kv="30" ctrlrange="-.2 .2" forcerange="-8 8"/>
+    <velocity name="drive_y" joint="y" kv="30" ctrlrange="-.2 .2" forcerange="-8 8"/>
+    <velocity name="drive_yaw" joint="yaw" kv="2" ctrlrange="-.5 .5" forcerange="-1 1"/>
+    <position name="lift_motor" joint="lift" kp="150" kv="8" ctrlrange="0 .15" forcerange="-15 15"/>
+    <position name="jaw_left" joint="jaw_l" kp="50" kv="1" ctrlrange="0 .024" forcerange="-2 2"/>
+    <position name="jaw_right" joint="jaw_r" kp="50" kv="1" ctrlrange="0 .024" forcerange="-2 2"/>
+  </actuator>
+</mujoco>

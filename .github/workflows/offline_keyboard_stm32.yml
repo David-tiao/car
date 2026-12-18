@@ -6,6 +6,12 @@ on:
       - "sim2real/**"
       - "STM32F4/**"
       - "algorithm/car_ws/**"
+      - "algorithm/rl/**"
+      - "algorithm/pi/**"
+      - ".gitignore"
+      - "scripts/**"
+      - "deploy.sh"
+      - "sync_pi.sh"
       - ".github/workflows/offline_keyboard_stm32.yml"
   workflow_dispatch:
 
@@ -50,7 +56,22 @@ jobs:
             git check-ignore --no-index -- "$path" || exit 1
           done
           git ls-files --error-unmatch algorithm/car_ws/src/ydlidar_ros2_driver/CMakeLists.txt algorithm/car_ws/config/x3.yaml
+          git ls-files --error-unmatch algorithm/car_ws/src/openslam_gmapping/log/sensorlog.cpp algorithm/car_ws/src/openslam_gmapping/include/gmapping/log/sensorlog.h
+          if git check-ignore --no-index -- algorithm/car_ws/src/openslam_gmapping/log/sensorlog.cpp algorithm/car_ws/src/openslam_gmapping/include/gmapping/log/sensorlog.h; then exit 1; fi
           echo 'PASS: historical artifacts untracked and ignored; driver source/config retained'
+
+      - name: Independent LiDAR observation and fusion preview (no ROS2 or hardware)
+        run: |
+          python3 algorithm/car_ws/maps/competition_v1/lidar_stage5/scan_regions.py --self-test
+          cd algorithm/car_ws/maps/competition_v1/fusion_stage
+          python3 -m unittest -v test_fusion
+          python3 preview.py mission-demo > "$RUNNER_TEMP/mission-preview.json"
+          python3 - "$RUNNER_TEMP/mission-preview.json" <<'PY'
+          import json, sys
+          final = json.load(open(sys.argv[1]))["final"]
+          assert final["phase"] == "READY_PICK"
+          assert final["navigation_authorized"] is False and final["hardware_authorized"] is False
+          PY
 
       - name: Full 14-category software-only acceptance (300 seeded competition cases)
         run: bash algorithm/car_ws/bash/test_all_offline.sh
@@ -140,5 +161,98 @@ jobs:
             /tmp/car_keyboard_offline_analysis/
             /tmp/car_keyboard_offline_replay/
             /tmp/car_offline_full_acceptance/
+          if-no-files-found: warn
+          retention-days: 14
+
+  arm-gcc:
+    name: STM32F407 native cross-compile (no flash)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated runner toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi binutils-arm-none-eabi cmake ninja-build
+          arm-none-eabi-gcc --version
+      - name: Build and verify firmware artifacts
+        working-directory: STM32F4
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug
+          test -s build/debug/car_f407ve.elf
+          test -s build/debug/car_f407ve.hex
+          test -s build/debug/car_f407ve.bin
+          arm-none-eabi-readelf -h build/debug/car_f407ve.elf
+          arm-none-eabi-readelf -h build/debug/car_f407ve.elf | grep -E 'Machine:.*ARM'
+          test -z "$(arm-none-eabi-nm -u build/debug/car_f407ve.elf)"
+          arm-none-eabi-size build/debug/car_f407ve.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stm32f407-gcc-integration-candidate-not-for-flash
+          path: |
+            STM32F4/build/debug/car_f407ve.elf
+            STM32F4/build/debug/car_f407ve.hex
+            STM32F4/build/debug/car_f407ve.bin
+            STM32F4/build/debug/car_f407ve.map
+          if-no-files-found: error
+          retention-days: 14
+
+  unified-rl:
+    name: Integration offline units and MuJoCo CPU smoke
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install CI-only compatible CPU dependencies
+        run: |
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==1.26.4 mujoco==3.3.7 gymnasium==1.0.0 stable-baselines3==2.4.1
+          python -m pip check
+      - name: Native regression and isolated Pi fixtures
+        run: |
+          python scripts/test_unified_deploy.py
+          python scripts/test_pi_auto.py
+          python algorithm/pi/tests/test_csi_camera_demo.py
+          python algorithm/car_ws/src/car_rule_mission/car_segment_review/tests/test_segment_executor.py
+          python -m unittest discover -s sim2real/tests
+          python -m unittest discover -s algorithm/rl
+          python -m unittest discover -s sim2real -p test_rl_reports.py
+          python -m unittest discover -s sim2real/mujoco_rl -p 'test_*.py'
+          for f in sim2real/tests/test_*.js sim2real/mujoco_rl/test_*.js; do node "$f"; done
+          python sim2real/mujoco_rl/sil_bridge.py
+      - name: MuJoCo deterministic feasibility and short PPO smoke (no hardware)
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+          MUJOCO_GL: disable # physics-only smoke; no GL renderer required
+        run: |
+          python sim2real/mujoco_rl/run.py check
+          python sim2real/mujoco_rl/run.py train --steps 2048 --seed 42 --out "$RUNNER_TEMP/car-rl-smoke"
+          find "$RUNNER_TEMP/car-rl-smoke" -name 'policy.zip' -print -quit | grep .
+
+  studio-browser:
+    name: Real Chromium shared Studio (loopback/read-only)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install CI-only browser and runtime
+        run: |
+          python -m pip install playwright==1.52.0
+          python -m playwright install --with-deps chromium
+      - name: Verify shared navigation and canvas using a real browser
+        run: python scripts/test_studio_browser.py --out "$RUNNER_TEMP/studio-browser"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: car-studio-browser-review
+          path: ${{ runner.temp }}/studio-browser/
           if-no-files-found: warn
           retention-days: 14

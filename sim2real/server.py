@@ -12,12 +12,16 @@ import json
 import os
 from pathlib import Path
 import socket
+import signal
 import subprocess
 import threading
 import secrets
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from web_mode_gateway import mode_get, mode_post
+from rl_reports import handle as handle_rl_reports
+from rl_gateway import RLMode, rl_get, rl_post
+from field_config import load_field
 from keyboard_local_ros2_autostart import stop as stop_keyboard_local_ros2
 
 ROOT = Path(__file__).resolve().parent
@@ -357,9 +361,25 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        if mode_get(self):
+        if handle_rl_reports(self) or rl_get(self) or mode_get(self):
             return
         parsed = urlsplit(self.path)
+        if parsed.path in ("/assets/field-config.js", "/assets/zones.json"):
+            field = load_field()
+            if field is None:
+                self.respond_json(503, {"error": "Canonical field configuration unavailable"})
+                return
+            if parsed.path.endswith(".json"):
+                self.respond_json(200, field)
+                return
+            body = ("window.CarFieldZones=" + json.dumps(field, ensure_ascii=True) + ";").encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/api/ros/state":
             self.respond_json(200, ros_status())
             return
@@ -425,7 +445,7 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        if mode_post(self):
+        if rl_post(self) or mode_post(self):
             return
         path = urlsplit(self.path).path
         if path in ("/api/ros/state", "/api/ros/grid"):
@@ -566,7 +586,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.respond_json(200, {"ok": True, "revision": SHARED["revision"]})
 
     def log_message(self, fmt, *args):
-        if self.path.startswith(("/api/scene", "/api/telemetry", "/api/camera/", "/api/cameras", "/api/ros/")):
+        if self.path.startswith(("/api/scene", "/api/telemetry", "/api/camera/", "/api/cameras", "/api/ros/", "/api/rl/")):
             return  # 多人同步每秒产生请求，不刷屏
         return super().log_message(fmt, *args)
 
@@ -575,13 +595,24 @@ def main():
     parser = argparse.ArgumentParser(description="工创 V13.0 Sim2Real控制台与完整底盘诊断 HTTP 服务")
     parser.add_argument("--port", type=int, default=8080, help="监听端口（默认 8080）")
     parser.add_argument("--host", default="0.0.0.0", help="监听地址（默认 0.0.0.0）")
+    parser.add_argument("--enable-rl", action="store_true", help="启用本机强化学习任务")
+    parser.add_argument("--rl-out", "--out", type=Path,
+                        default=Path.home()/"workspace/12_artifacts/Car-linux-RL/mujoco_ui",
+                        help="RL 实验目录（兼容原 --out）")
     args = parser.parse_args()
+    if args.enable_rl and args.host != "127.0.0.1":
+        parser.error("RL 模式必须使用 --host 127.0.0.1，禁止 LAN / 公网代理")
     if not 1 <= args.port <= 65535:
         parser.error("端口必须在 1–65535 内")
     try:
         server = ThreadingHTTPServer((args.host, args.port), Handler)
         server.daemon_threads = True
         server.keyboard_autostart_enabled = True
+        try:
+            server.rl_mode = RLMode(args.rl_out if args.enable_rl else None)
+        except Exception:
+            server.server_close()
+            raise
     except OSError as exc:
         parser.exit(1, f"无法启动 HTTP 服务：{exc}\n可能端口已被占用，可改用 --port 8081。\n")
     print("\n" + "═" * 58, flush=True)
@@ -594,6 +625,12 @@ def main():
             print(f"  On the same Wi-Fi/LAN: http://{ip}:{args.port}/", flush=True)
         if not iplist:
             print("  Find the computer LAN IP and use http://LAN-IP:8080/", flush=True)
+    if args.enable_rl:
+        print(f"  RL WORKSPACE: http://car.localhost:{args.port}/rl", flush=True)
+        # Cleanly terminate the owned training process on SIGTERM as well as Ctrl+C.
+        def interrupt(*_):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGTERM, interrupt)
     print("  ALGORITHMS: A* / Dijkstra / D* Lite", flush=True)
     print("  REAL-TIME: launch start_ros_bridge.sh when /odom is published", flush=True)
     print("  CAMERAS: OpenMV H7 Plus USB + Raspberry Pi 5 77deg via /api/cameras", flush=True)
@@ -602,15 +639,19 @@ def main():
     print("  Shared scene sync is enabled for all visitors", flush=True)
     print("  Scenes are saved in data/shared_scene.json across restarts", flush=True)
     print("  Stop the server: press Ctrl+C in this terminal", flush=True)
-    print("  For external networks: run bash start_public_tunnel.sh", flush=True)
+    if not args.enable_rl:
+        print("  For external networks: run bash start_public_tunnel.sh", flush=True)
     print("═" * 58 + "\n", flush=True)
     try:
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         print("\nServer stopped.", flush=True)
     finally:
-        stop_keyboard_local_ros2()
-        server.server_close()
+        try:
+            server.rl_mode.close()
+        finally:
+            stop_keyboard_local_ros2()
+            server.server_close()
 
 if __name__ == "__main__":
     main()

@@ -111,3 +111,9 @@
 原因：为迁移到另一个工程提供可直接接续的网页文件清单、构建方式、交互能力、ULog43 通道定义、运动学假设、限制和验证边界。
 验证：`node viewer/build.cjs` PASS；临时使用 `field_assets/logs/log0_kart.csv` 运行 `node viewer/test.cjs` PASS；`git diff --check` PASS。
 实机：NOT_RUN；本单元只新增迁移文档，没有修改固件或网页业务代码。
+
+## Car 统一集成候选（2026-12-18）
+
+- 本目录现归属 `David-tiao/car`；上文 Git 远程、分支和编译记录为上游历史。实际候选分支与状态以根目录 `AGENTS.md`、`docs/INTEGRATION_STATUS.md` 为准。
+- 新增 Linux ARM GCC 兼容构建，51 个 C 源文件路径与现有 Keil 工程逐一匹配；两处 `Motor.h` 引用仅大小写修正。未修改运动逻辑、硬件参数、Keil 工程或烧录流程。
+- Linux GCC CI 构建、Keil 当前候选编译、真实设备：NOT_RUN（提交后 CI 会验证 GCC，Keil 和真实设备仍须另行验收）。构建方法见 `../LINUX_BUILD.md`。

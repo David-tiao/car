@@ -37,3 +37,9 @@ sim2real/data/web_modes/*.log
 /algorithm/car_ws/build_oneclick_lidar/
 /algorithm/car_ws/log_oneclick_lidar/
 /algorithm/car_ws/install_x3/
+
+# Preserve upstream OpenSLAM source log directories, not generated logs.
+!/algorithm/car_ws/src/openslam_gmapping/log/
+!/algorithm/car_ws/src/openslam_gmapping/log/**
+!/algorithm/car_ws/src/openslam_gmapping/include/gmapping/log/
+!/algorithm/car_ws/src/openslam_gmapping/include/gmapping/log/**
