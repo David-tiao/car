@@ -1,22 +1,23 @@
-/* Four fixed web entry points, sharing the original Sim2Real V13 dashboard.
+/* Five fixed web entry points, sharing the original Sim2Real V13 dashboard.
    This script never sends motor commands.  Pages are intentionally isolated. */
 (() => {
   'use strict';
-  const known = ['sim', 'test', 'real', 'keyboard'];
+  const known = ['sim', 'test', 'real', 'keyboard', 'rl'];
   const requested = location.pathname.replace(/^\/+|\/+$/g, '');
   const mode = known.includes(requested) ? requested : 'sim';
-  const channel = mode === 'keyboard' ? 'real' : mode;
+  const channel = mode === 'keyboard' ? 'real' : mode === 'rl' ? null : mode;
   const descriptions = {
     sim: ['纯模拟集', 'SIM', '网页本地运动仿真；不使用 ROS 2 或实体底盘反馈'],
     test: ['测试集', 'TEST', '模拟 MCU → 伪串口 → CAR-LINK → ROS 2 → 网页'],
     real: ['运行集', 'REAL', '真实 STM32 → ROS 2 → 网页；仅监控，不发控制指令'],
+    rl: ['强化学习集', 'RL / MUJOCO', '本机 MuJoCo 训练、评估与回放；不连接 ROS 2 或实体底盘'],
     keyboard: ['映射集', 'DIRECT ROS2', 'WASDQE 直接映射 PC ROS2→网页，无遮挡/无任务 FSM；Pi→STM32 链路单独预留'],
   };
   const config = Object.freeze({
     mode, channel,
-    runSource: mode === 'sim' ? 'simulation' : 'live',
-    telemetryUrl: mode === 'sim' ? null : '/api/' + channel + '/telemetry',
-    rosUrl: mode === 'sim' ? null : '/api/' + channel + '/ros',
+    runSource: mode === 'rl' ? 'rl' : mode === 'sim' ? 'simulation' : 'live',
+    telemetryUrl: ['sim', 'rl'].includes(mode) ? null : '/api/' + channel + '/telemetry',
+    rosUrl: ['sim', 'rl'].includes(mode) ? null : '/api/' + channel + '/ros',
   });
   window.CarWebMode = config;
 
@@ -26,7 +27,7 @@
       #carModeSwitch {margin:14px auto 18px;max-width:1500px;padding:12px 18px;border:1px solid #35516b;
         background:#10263a;color:#ecf7ff;border-radius:14px;font:14px/1.5 system-ui,sans-serif;}
       #carModeSwitch .car-mode-title {display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;}
-      #carModeSwitch .car-mode-links {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+      #carModeSwitch .car-mode-links {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
       #carModeSwitch a {color:#d7e7fa;text-decoration:none;display:block;border:1px solid #466079;border-radius:9px;
         padding:10px;min-width:0;background:#193148;}
       #carModeSwitch a:hover, #carModeSwitch a:focus {border-color:#63d5e8;outline-offset:3px;}
@@ -40,11 +41,11 @@
     document.head.append(sheet);
     const nav = document.createElement('nav');
     nav.id = 'carModeSwitch';
-    nav.setAttribute('aria-label', '四套运行模式');
+    nav.setAttribute('aria-label', '五套运行模式');
     const top = document.createElement('div');
     top.className = 'car-mode-title';
     const title = document.createElement('strong');
-    title.textContent = '工创智能搬运 · 四模式控制台';
+    title.textContent = '工创智能搬运 · 五模式控制台';
     const status = document.createElement('span');
     status.id = 'carModeDataStatus';
     status.textContent = descriptions[mode][1] + ' · 等待检查';
@@ -84,6 +85,10 @@
     }
 
     async function refresh() {
+      if (mode === 'rl') {
+        status.textContent = 'RL · 本机离线仿真';
+        return;
+      }
       if (mode === 'sim') {
         status.textContent = 'SIM · 浏览器本地模拟（不依赖 ROS 2）';
         return;

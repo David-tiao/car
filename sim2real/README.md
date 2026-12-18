@@ -63,10 +63,20 @@ curl -s http://127.0.0.1:8080/api/telemetry
 **安全：** 实车模式为监控模式。网页人工训练不会向 STM32 或 `/cmd_vel` 发送控制；实体控制功能需后续审查硬件协议、紧急停止、通信失联自动停车、限速与赛事禁止遥控等要求。
 
 
-## 四运行集（新增）
+## 五运行集
 
-原 `car` 快捷命令保持不变：打开首页即纯模拟，页面导航可访问 `/sim`、`/test`、`/real`、`/keyboard`。
+原 `car` 快捷命令保持不变：打开首页即纯模拟，页面导航可访问 `/sim`、`/test`、`/real`、`/keyboard`、`/rl`。
 测试和实车通过不同的 `/api/test/*`、`/api/real/*` 传输数据；`keyboard` 使用原有 WASDQE 交互面板。Ubuntu 本机打开 `/keyboard` 时，网站自动启动现有的 PC ROS2 发布节点与网页反馈订阅节点，使用 `/car/teleop/local_test_twist`（`TwistStamped`），网页按实际 ROS2 回环数据渲染紫色 MOCK 小车，动画按浏览器刷新率更新。需要 ROS2 Humble，缺失时查询 `/api/keyboard/autostart`；可设置 `CAR_KEYBOARD_AUTOSTART=0` 禁用自动启动。**这不意味着 STM32 已连接，实体 UART TX/电机控制仍禁用。**
 
 原 `/cmd_vel` 独立只读观察器保留为旧代码兼容，但**不再是 `/keyboard` 默认页面或默认通信路径**。
 完整启动及验收步骤见 `sim2real/docs/FOUR_MODES.md`。
+
+### 强化学习集（本机统一启动）
+
+在已配置 MuJoCo/PPO 的非 ROS shell 中，从仓库根目录运行：
+
+```bash
+bash sim2real/mujoco_rl/run.sh ui
+```
+
+打开 http://car.localhost:8080/rl（备用 http://127.0.0.1:8080/rl）。同一个服务、同一个五模式导航，旧端口如被占用先停止旧服务；不自动启动训练。普通 `car` 启动仍保持原来的行为，RL 工作区仅预览且任务控制禁用。RL 启用时仅监听 127.0.0.1，不允许公网转发。详情见 [MuJoCo RL 工作区](mujoco_rl/UI.md)。
