@@ -23,7 +23,7 @@ Hardware-free isolated fixture results (not a clean full-repository run):
 - Actual Pi SSH/CSI, ROS2 topics, full CI, firmware builds and physical
   deployment: NOT_RUN.
 
-## Phase 2: pending — registered Linux/RL lineage
+## Phase 2: partial — RL/UI staged, runtime/firmware held
 
 Source: `dev/stm32-linux-rl` at
 `be941b82ae1a698fca69a1946378edf4f57fbc6d`. Common ancestor
@@ -67,3 +67,30 @@ under owner control. Only then merge main and verify remote, close/retire
 old PRs appropriately, and remove the redundant remote branches after
 confirming tags. No local worktree removal, reset, clean, force push, or
 artifact migration in this task. NOT_RUN is not ACCEPTED.
+
+## Phase 2A: selective RL/UI source checkpoint (2026-12-18)
+
+80 exact paths from the registered RL source (algorithm/rl, docs/rl,
+Sim2Real) now staged on the draft branch. Preserve all main ROS startup
+scripts, host telemetry/keyboard autostart fixes, Gazebo, and every byte
+of existing STM32F4 firmware in this checkpoint. No other variant-history
+merge claim yet; the Linux runtime/firmware and six divergent paths remain
+pending. Existing artifact paths and port 8081 retained during transition;
+no local migration or system change. The unified UI remains offline-only
+for training; /rl and original /rl_compare.html and BT10 share Studio.
+
+Cross-check in a separate limited source fixture: 188 files from the prior
+RL fixture, relevant differences replaced with exact main blob bytes;
+all 80 phase 2A paths already exact. The baseline main Motor.c source
+was reconstructed from connector UTF-8 into GB18030 and Git SHA-1 verified
+against `43ec425986910259c5607c30e09aaf5de9603c2c`. No repo firmware bytes changed.
+
+- 97 original Sim2Real, 16 RL-001, 6 legacy reports, 12 HTTP/dummy worker,
+  10 benchmark/policy/trace Python tests: 141/141 PASS.
+- 8 JavaScript regression scripts: PASS.
+- Host SIL with MAIN firmware Motor.c and bsp_servo.c: 1000 synthetic ticks
+  and nested interrupt-mask check PASS; not a real board test.
+- MuJoCo/Gymnasium/SB3/Torch absent, arm-none-eabi-gcc/ROS2 absent.
+  Chromium executable wrapper present but actual binary missing. Real
+  training, GUI browser, full clean-checkout CI, dual firmware build and
+  physical validation: NOT_RUN. No dependency installation.

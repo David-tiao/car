@@ -1,0 +1,52 @@
+/* RL work area: Car Studio studio_theme.css is the shared design system. */
+.rl-workspace{min-width:0;padding-bottom:18px}
+.rl-workspace [hidden]{display:none!important}
+.rl-status{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--ui-soft);font-size:13px;margin:14px 0}
+#rlNav{max-width:none;justify-content:flex-start;margin:0 0 18px}
+.rl-workspace h1{font-size:25px;margin:22px 0 5px}
+.rl-workspace h2{font-size:18px;margin:0 0 10px}
+.rl-workspace p,.rl-workspace small{color:var(--ui-muted);font-size:13px;line-height:1.7}
+.rl-workspace .metric-row{margin:18px 0}
+.rl-workspace .metric strong{white-space:normal;overflow-wrap:anywhere}
+.rl-workspace .split{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr);gap:18px;margin-bottom:18px}
+.rl-workspace .page>.panel,.rl-field-rules{margin-bottom:18px}
+.rl-workspace .track{height:5px;background:var(--border);border-radius:5px;overflow:hidden}
+#progress{height:100%;background:var(--accent);width:0}
+.rl-workspace canvas{display:block;width:100%;height:auto;background:var(--cs-rail,var(--panel));border-radius:var(--cs-radius,7px);border:1px solid var(--border);margin:12px 0}
+.rl-workspace label{display:block;margin:14px 0;font-size:13px;color:var(--ui-soft)}
+.rl-workspace label .input{display:block;margin-top:7px}
+.rl-workspace .btn{margin:4px 4px 4px 0}
+.rl-workspace .stop{color:var(--cs-danger,var(--red))}
+.rl-workspace #message,.rl-workspace #pose{font-size:12px;color:var(--ui-muted);overflow-wrap:anywhere;margin-top:10px}
+.rl-workspace pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;color:var(--ui-soft);font-size:12px}
+.rl-workspace table{width:100%;border-collapse:collapse;font-size:13px}
+.rl-workspace th,.rl-workspace td{text-align:left;padding:10px;border-bottom:1px solid var(--border)}
+.rl-workspace th{color:var(--ui-muted)}
+.rl-workspace #runs .panel,.rl-workspace .bench-table{overflow-x:auto}
+#scene{touch-action:none;cursor:grab}#scene:active{cursor:grabbing}
+.scene-tools,.phase-strip,.replay-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rl-legend{justify-content:flex-start}
+.phase-strip{margin:10px 0}
+.phase-strip span{padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--ui-muted)}
+.phase-strip span.current{background:var(--cs-hover,var(--panel));color:var(--accent);border-color:var(--accent)}
+.replay-controls label{margin:0}.replay-controls input[type=range]{width:100%;accent-color:var(--accent)}
+.replay-controls select.input{width:auto;margin:0;display:inline-block}
+.replay-controls small{width:100%}
+.obs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 10px}
+.obs-fields label{margin:3px 0;font-size:11px;overflow-wrap:anywhere}
+.obs-fields input{margin-top:3px}#weightMap{image-rendering:pixelated}
+.rl-field-rules summary{cursor:pointer;color:var(--ui-ink);font-weight:700}
+.field-rules{margin-top:16px}
+.field-rules ol,.field-rules ul{padding-left:21px;margin:10px 0 18px}
+.field-rules li{font-size:13px;line-height:1.65;margin:9px 0}
+.field-rules li p{margin:2px 0 0;font-size:13px}
+@media(max-width:900px){.rl-workspace .split{grid-template-columns:1fr}.rl-workspace .metric-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.car-studio .rl-workspace .split{gap:12px}
+.car-studio .rl-workspace .metric-row{gap:8px}
+.car-studio .rl-workspace h1{font-size:19px;font-weight:600;margin:10px 0 5px}
+.car-studio .rl-workspace h2{font-size:15px;font-weight:600}
+.car-studio #rlNav{background:var(--cs-panel);border:1px solid var(--cs-line);padding:4px;border-radius:var(--cs-radius)}
+.car-studio .rl-workspace .stop:not(:disabled){border-color:var(--cs-danger)!important;color:var(--cs-danger)}
+.car-studio .rl-workspace a{color:var(--cs-accent)}
+@media(max-width:1100px){.car-studio .rl-workspace .split{grid-template-columns:minmax(0,1fr)}}
