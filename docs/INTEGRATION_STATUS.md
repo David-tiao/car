@@ -185,3 +185,15 @@ ROS domain 84, simulated time, and /car_gz command namespaces retained.
 No STM32 or OpenMV changes from this branch. Add actual Chromium CI smoke
 (loopback, blocks all non-read HTTP), checks 7 shared Studio routes,
 2D/3D toggle and 7 RL tabs, screenshots; not yet executed at this checkpoint.
+
+
+## Browser check refinement
+
+Candidate `041285f91f0840243a4471795a9d551950f49934` first real Chromium run
+[50264899168](https://github.com/David-tiao/car/actions/runs/50264899168)
+failed because the test expected the optional ROS canvas to be visible
+while the existing UI intentionally folds its ROS2 details panel. The main
+map is `fieldSvg`. Retain the UI; update the browser test to require visible
+main map, open the optional panel through its actual summary and require
+visible ROS canvas, then close it. No production JavaScript or safety
+behavior is modified; rerun the complete browser gate.

@@ -42,8 +42,12 @@ def check_browser(base, output):
             expect(rail.locator(".cs-links a")).to_have_count(7)
             expect(rail.locator('a[aria-current="page"]')).to_have_attribute("href", path)
             if path == "/sim":
-                expect(page.locator("#rosCanvas")).to_be_visible()
+                # Original map is visible by default; ROS canvas is in a folded details panel.
+                expect(page.locator("#fieldSvg")).to_be_visible()
                 page.screenshot(path=str(output / "sim.png"))
+                page.locator("#rosPanel > summary").click()
+                expect(page.locator("#rosCanvas")).to_be_visible()
+                page.locator("#rosPanel > summary").click()
         # Use the actual shared navigation, not a second server or standalone UI.
         page.locator('.cs-rail a[href="/rl"]').click()
         page.wait_for_url(base + "/rl")
