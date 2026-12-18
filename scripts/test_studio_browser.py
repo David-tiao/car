@@ -18,7 +18,7 @@ ROUTES = ("/sim", "/test", "/real", "/keyboard", "/rl",
 
 
 def check_browser(base, output):
-    errors, write_requests = [], []
+    errors, forbidden_requests, blocked_stops, preview_responses = [], [], [], []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -27,13 +27,32 @@ def check_browser(base, output):
             if not req.url.startswith(base + "/"):
                 route.abort()
             elif req.method not in ("GET", "HEAD", "OPTIONS"):
-                write_requests.append((req.method, req.url))
+                try:
+                    payload = req.post_data_json
+                except Exception:
+                    payload = None
+                if (req.method == "POST" and req.url == base + "/api/test/stm32_fsm_lab"
+                        and isinstance(payload, dict)
+                        and payload.get("action") == "preview"
+                        and set(payload) == {"action", "blocked_cells", "blocked_roads"}):
+                    # TEST preview computes geometry and reads status. No task start or mutation.
+                    route.continue_()
+                    return
+                if (req.method == "POST" and req.url == base + "/api/keyboard/intent"
+                        and isinstance(payload, dict) and payload.get("action") == "stop"
+                        and set(payload) == {"action", "client_seq"}):
+                    # Browser blur/pagehide emits STOP; block even this neutral intent.
+                    blocked_stops.append(payload["client_seq"])
+                else:
+                    forbidden_requests.append((req.method, req.url, payload))
                 route.abort()
             else:
                 route.continue_()
         context.route("**/*", local_read_only)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("response", lambda response: preview_responses.append(response.status)
+                if response.url == base + "/api/test/stm32_fsm_lab" and response.request.method == "POST" else None)
         for path in ROUTES:
             response = page.goto(base + path, wait_until="domcontentloaded")
             assert response is not None and response.status == 200, path
@@ -71,8 +90,11 @@ def check_browser(base, output):
         context.close()
         browser.close()
     assert not errors, errors
-    assert not write_requests, write_requests
-    print("PASS: seven real Studio routes, shared sidebar, 2D/3D scene, seven RL tabs; no write request")
+    assert not forbidden_requests, forbidden_requests
+    assert preview_responses and all(status == 200 for status in preview_responses), preview_responses
+    print(f"PASS: seven real Studio routes, shared sidebar, 2D/3D scene, seven RL tabs; "
+          f"{len(preview_responses)} read-only TEST previews; {len(blocked_stops)} blocked STOPs; "
+          "no motion/job/state-mutating request sent")
 
 
 def main():

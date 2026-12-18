@@ -197,3 +197,16 @@ map is `fieldSvg`. Retain the UI; update the browser test to require visible
 main map, open the optional panel through its actual summary and require
 visible ROS canvas, then close it. No production JavaScript or safety
 behavior is modified; rerun the complete browser gate.
+
+
+Candidate `179b2bf51b2d4350a5747e07f41d93a69bdd16eb` real-browser run
+[50265253116](https://github.com/David-tiao/car/actions/runs/50265253116)
+completed seven route, 2D/3D, seven RL tab and no-page-error assertions, but
+failed the overbroad zero-POST assertion: TEST auto-queries geometry using
+POST action=preview and keyboard blur/pagehide emits action=stop. All were
+blocked. Source review confirms TEST preview only calls geometry/status under
+lock, not start/step/reset. Refine the network guard to permit only that exact
+read-only TEST request shape and require HTTP 200. Continue to block every
+keyboard intent (including neutral STOP), RL start/stop, scene mutations and
+all other non-read actions, and fail on any unexpected attempt. No production
+UI, firmware, or safety behavior changes. Rerun actual browser.
