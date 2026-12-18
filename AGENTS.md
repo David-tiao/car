@@ -37,8 +37,9 @@ SHAs, rollback tags, scope, and branch head before remote write.
   simulation-only isolated test, not hardware authorization.
 
 ## Verification
-Main deployment remains authoritative until runtime reconciliation:
-`bash algorithm/car_ws/bash/deploy.sh doctor pc` (existing system ROS).
+Main native deployment remains authoritative. `bash deploy.sh doctor` is
+its compatibility entry plus the separately verified LiDAR overlay. Explicit
+`build` then `verify` is required before `exec`; no implicit builds.
 Use project test commands and verified toolchain, no new environments by
 default. Review merge conflicts and changed files in three passes; run
 full applicable clean CI, dual architecture/firmware, actual UI, simulator

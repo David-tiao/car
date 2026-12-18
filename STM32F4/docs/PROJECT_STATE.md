@@ -163,3 +163,9 @@ USART3 的 HAL 回调唯一入口是 `Hardware/bsp_uart_router.c`。比赛模式
 - 网页源码位于 `viewer/`；通过 `node viewer/build.cjs` 生成根目录的 `kart_log_view_mecanum_v3.html` 和 `kart_log_view_mecanum_v4.html`。
 - 网页按四轮编码器重建 `vx`、`vy` 和角速度，四轮轨迹由车体位姿和轮心偏移计算；这些结果是编码器运动学估计，不等于对地真实速度。
 - 当前网页和主机测试不改变固件硬件参数，也不能替代 Keil 构建、烧录、OpenMV、底盘或机械实机验收；相关实机项目继续为 `NOT_RUN`。
+
+## Car 统一集成候选（2026-12-18）
+
+- 本目录现归属 `David-tiao/car`；上文 Git 远程、分支和编译记录为上游历史。实际候选分支与状态以根目录 `AGENTS.md`、`docs/INTEGRATION_STATUS.md` 为准。
+- 新增 Linux ARM GCC 兼容构建，51 个 C 源文件路径与现有 Keil 工程逐一匹配；两处 `Motor.h` 引用仅大小写修正。未修改运动逻辑、硬件参数、Keil 工程或烧录流程。
+- Linux GCC CI 构建、Keil 当前候选编译、真实设备：NOT_RUN（提交后 CI 会验证 GCC，Keil 和真实设备仍须另行验收）。构建方法见 `../LINUX_BUILD.md`。

@@ -1,5 +1,7 @@
 # GongChuangSai 工程协作规则
 
+> Car 集成说明（2026-12-18）：本目录在 `David-tiao/car` 中维护；以仓库根 `AGENTS.md`、workplace 项目登记及经授权的 Car 集成流程为准。下文的 `Wangdachang888/GongChuangSai`、`refactor/architecture-v2` 及专用推送脚本仅是上游历史，不适用于本 Car 仓库。当前仅允许普通快进更新临时集成分支；全部门槛通过前不得合并主线或删除源引用。下文全部硬件、校准、实时、验收保护继续有效。
+
 本文件是本仓库中自动化维护和后续 AI 会话的工作约束。它适用于整个工程目录。
 
 ## 结构与职责稳定性

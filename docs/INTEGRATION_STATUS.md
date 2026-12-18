@@ -23,7 +23,7 @@ Hardware-free isolated fixture results (not a clean full-repository run):
 - Actual Pi SSH/CSI, ROS2 topics, full CI, firmware builds and physical
   deployment: NOT_RUN.
 
-## Phase 2: partial — RL/UI staged, runtime/firmware held
+## Phase 2: partial — RL/UI staged, runtime/build reconciliation in progress
 
 Source: `dev/stm32-linux-rl` at
 `be941b82ae1a698fca69a1946378edf4f57fbc6d`. Common ancestor
@@ -57,10 +57,10 @@ branch has no net source changes and remains historical.
 
 ## Release and cleanup gates
 
-Rollback tags for all 12 original heads are planned, not created yet; the
-available GitHub connector does not expose a tag-write endpoint. Stage
-non-destructive candidates only. Before main cutover, create and verify
-all exact tags, resolve and review all source conflicts, run full clean
+All 12 original branch heads have been backed up with exact, verified
+lightweight tags under `car-pre-unify-20261218/`. Stage non-destructive
+candidates only. Reverify these tags and unchanged source heads immediately
+before main cutover, resolve and review all source conflicts, run full clean
 checkout CI and acceptance including native x86_64/ARM64, ROS/Gazebo,
 both STM32 toolchains, real MuJoCo training/UI, and relevant hardware tests
 under owner control. Only then merge main and verify remote, close/retire
@@ -94,3 +94,38 @@ against `43ec425986910259c5607c30e09aaf5de9603c2c`. No repo firmware bytes chang
   Chromium executable wrapper present but actual binary missing. Real
   training, GUI browser, full clean-checkout CI, dual firmware build and
   physical validation: NOT_RUN. No dependency installation.
+
+
+## Verified rollback refs (12/12)
+
+- `car-pre-unify-20261218/codex/prelim-openmv-stm32` → `7115cf91452153ce67bdc692aea368bf43a619bd`
+- `car-pre-unify-20261218/dev/linux-bluetooth-video` → `1b80e0db3b1d96566cefd6586a9eaa13c66e3c0f`
+- `car-pre-unify-20261218/dev/static-segment-review` → `c2c46c5d22f52c900039a8f1924c6308e8e9c254`
+- `car-pre-unify-20261218/dev/stm32-linux` → `917fb303bc301adc274c494c18de6c91b8a68cbd`
+- `car-pre-unify-20261218/dev/stm32-linux-rl` → `be941b82ae1a698fca69a1946378edf4f57fbc6d`
+- `car-pre-unify-20261218/docs/arm-design-reference-20261214` → `47b554f9b259f6dabd1e383cab0a51171eba35f3`
+- `car-pre-unify-20261218/feat/lidar-region-scan` → `8fa5a7eb1f38bee62bcb6f6e54a961c9700b1688`
+- `car-pre-unify-20261218/feat/mujoco-rl-mvp` → `dcd45cba2d586def60278d5883995eca6b7c4bde`
+- `car-pre-unify-20261218/feat/pi-auto-deploy` → `fd5f728fdf28798e8ec03b27f9e3e3d1e4158757`
+- `car-pre-unify-20261218/feat/pi-source-sync` → `6922222f4b3892b00b450667293be1d23930a377`
+- `car-pre-unify-20261218/main` → `02c1cd150bfd6cd4106b1bf6519d7ee6b3d17ce1`
+- `car-pre-unify-20261218/test/pi-csi-camera-demo` → `8bef94a8ea7d0dee83747ec7318eb23417a7a06c`
+
+## Phase 2B: Linux build and runtime entry checkpoint (2026-12-18)
+
+Preserve the five divergent main ROS/web startup paths; resolve .gitignore by
+restoring the RL OpenSLAM source log exceptions (15 tracked source files),
+while retaining generated artifact exclusions. Add a root deployment entry
+that delegates the verified native main core and separate radar build; exec
+only verifies existing artifacts and sources them; explicit build is separate.
+Keep the existing main oneclick lifecycle and migration utility unchanged for
+now; porting the old RL wrappers requires native integration tests. Add GCC
+CMake/preset/toolchain/linker files matching all 51 Keil C paths; only two
+Motor.h case corrections, no control parameters or firmware logic changed.
+Root wrapper isolation tests: 4/4 PASS using mock ROS/build commands. Static
+C source manifest: 51/51 matched. Ignore/unignore fixture: PASS; host SIL
+with exact case-only Motor.c change: 1000 ticks and nested IRQ check PASS.
+Linux and MuJoCo smoke CI added; results
+pending. Main ROS/Keil/hardware gate and firmware/OpenMV/LiDAR differences
+remain under review. No physical launch, firmware flash, shared dependency
+changes or local worktree changes.
