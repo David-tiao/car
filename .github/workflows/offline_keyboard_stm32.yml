@@ -60,6 +60,19 @@ jobs:
           if git check-ignore --no-index -- algorithm/car_ws/src/openslam_gmapping/log/sensorlog.cpp algorithm/car_ws/src/openslam_gmapping/include/gmapping/log/sensorlog.h; then exit 1; fi
           echo 'PASS: historical artifacts untracked and ignored; driver source/config retained'
 
+      - name: Independent LiDAR observation and fusion preview (no ROS2 or hardware)
+        run: |
+          python3 algorithm/car_ws/maps/competition_v1/lidar_stage5/scan_regions.py --self-test
+          cd algorithm/car_ws/maps/competition_v1/fusion_stage
+          python3 -m unittest -v test_fusion
+          python3 preview.py mission-demo > "$RUNNER_TEMP/mission-preview.json"
+          python3 - "$RUNNER_TEMP/mission-preview.json" <<'PY'
+          import json, sys
+          final = json.load(open(sys.argv[1]))["final"]
+          assert final["phase"] == "READY_PICK"
+          assert final["navigation_authorized"] is False and final["hardware_authorized"] is False
+          PY
+
       - name: Full 14-category software-only acceptance (300 seeded competition cases)
         run: bash algorithm/car_ws/bash/test_all_offline.sh
 
@@ -215,7 +228,7 @@ jobs:
         env:
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
-          MUJOCO_GL: egl
+          MUJOCO_GL: disable # physics-only smoke; no GL renderer required
         run: |
           python sim2real/mujoco_rl/run.py check
           python sim2real/mujoco_rl/run.py train --steps 2048 --seed 42 --out "$RUNNER_TEMP/car-rl-smoke"

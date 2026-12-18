@@ -129,3 +129,26 @@ Linux and MuJoCo smoke CI added; results
 pending. Main ROS/Keil/hardware gate and firmware/OpenMV/LiDAR differences
 remain under review. No physical launch, firmware flash, shared dependency
 changes or local worktree changes.
+
+
+## Phase 2B clean-checkout CI evidence (2026-12-18)
+
+Exact candidate `5d1bf6cb0877b55b54c56e38885441d2c278adb4`:
+- Native PC/ARM64 workflow [50263445204](https://github.com/David-tiao/car/actions/runs/50263445204): SUCCESS on both architectures.
+- Offline/ARM GCC/RL workflow [50263445381](https://github.com/David-tiao/car/actions/runs/50263445381): overall FAIL. Original offline job SUCCESS; 53/53 ARM GCC build and link, ARM ELF, no undefined symbols, ELF/HEX/BIN/MAP artifacts PASS (text 141924, data 2628, bss 12304 bytes). No flash.
+- RL job dependency install and regression step SUCCESS: 4+1+7+31+97+16+6+25 Python tests (187), 8 JS tests, and 1000 host SIL ticks PASS. MuJoCo physics check did not run: EGL import failed because runner lacks libEGL. Fix CI-only by disabling graphics for physics-only smoke, not changing simulation or lowering test criteria. Re-run required. Keil target and GUI still NOT_RUN.
+
+## Phase 3A: LiDAR read-only preview checkpoint
+
+Select four exact Python blobs from `feat/lidar-region-scan` at
+`8fa5a7eb1f38bee62bcb6f6e54a961c9700b1688`: scan_regions.py, fusion_core.py,
+preview.py, test_fusion.py. Adapt two documentation files to the current
+standalone entrypoints; retain existing main lidar.sh, launch, RViz and
+camera-primary policy. No UART, motion bridge or firmware changes.
+In isolated fixture: four scanner self-test groups PASS (geometry including
+21 ray casts, extrinsic calculation, full-field startup, scene join and
+stale/motion gates); 28/28 fusion unittest PASS; synthetic mission ended
+READY_PICK with navigation_authorized=false and hardware_authorized=false.
+Add tests to full CI. ROS2 runtime, physical scanning and calibration NOT_RUN.
+The branch's bidirectional motion link, USART2 change and OpenMV/STM32 mode
+contracts remain held for explicit compatible design selection and validation.
