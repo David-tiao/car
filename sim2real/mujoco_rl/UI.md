@@ -1,10 +1,9 @@
-# CAR RL Console / V0.8
+# CAR RL · Sim2Real fifth mode / V0.9
 
-Design reference (visual inspiration, independently written):
-David-tiao/digital_twin dev/tremor-ui @ ebbd622a7fb9101ac8131ec1792d7e9655a9b0d0,
-handlab/theme.qss and docs/ui-preview.md. Dark Tremor layout, 224px sidebar,
-status header, metric cards and chart panels. Browser UI reuses the project's
-existing Python environment; no Qt, CDN, npm, camera or ROS dependency.
+The RL workspace is now part of the original Sim2Real console, not a
+standalone website. The page shares the original mode router, topbar and
+app.css/operator_polish.css design tokens. Existing Python environment; no
+Qt, CDN, npm, camera or ROS dependency for the RL workspace.
 Normative references: workplace main f4fb0d95256f65e7d0398a4720485004d36e1fde
 and AI_Dev_Standards main 0c70f868e30ccc45f30e959842195f7122782b1f.
 
@@ -12,7 +11,7 @@ From repository root (existing compatible RL interpreter, clean non-ROS shell):
 ```bash
 bash sim2real/mujoco_rl/run.sh ui
 ```
-Open http://car.localhost:8765/ locally (fallback http://127.0.0.1:8765/). Start explicitly, stop via UI or Ctrl+C
+Open http://car.localhost:8080/rl locally (fallback http://127.0.0.1:8080/rl). Start explicitly, stop via UI or Ctrl+C
 in the server terminal. No auto-install, no automatic training on launch.
 Interactive browser 3D uses actual MuJoCo geom_xpos/geom_xmat, sizes and RGBA;
 CPU perspective projection of boxes/cylinders (not the native MuJoCo renderer).
@@ -23,7 +22,7 @@ rollouts); CPU, seed and 1–100 evaluation episodes configurable. Evaluation
 uses seed 1000 onward, separate from default training seed 42; overlap with the recorded training seed is rejected. No automatic acceptance.
 No pause/resume or checkpoint recovery in V0.1. Stop discards incomplete
 policy but preserves logs and telemetry. A single UI instance per artifact
-directory and one owned worker; local-only HTTP port 8765, origin and session
+directory and one owned worker; local-only HTTP port 8080 (override with --port or CAR_PORT), origin and session
 token checks on POST; no shell commands or arbitrary model paths from UI.
 
 Local output: ~/.local/state/car/mujoco_ui/run-<id>/ (config, log, telemetry,
@@ -220,8 +219,9 @@ ideal drive. Target MCU timing and physical plant remain unvalidated.
 
 ## Field and rules (V0.8)
 
-One read-only page and one training-camera overview button. Both map views
-read the existing installed V5 coordinates from algorithm/car_ws/maps/competition_v1/zones.json;
+The former separate map page is now a collapsible rules section within training.
+The 2D orthographic and 3D perspective views share one canvas, frame and camera controls.
+Both legacy planning and RL use the existing installed V5 coordinates from algorithm/car_ws/maps/competition_v1/zones.json;
 no duplicate geometry file, new dependency, or backend control mode. The map
 shows four yellow keepouts, two start areas, raw disk, storage/processing rings.
 The rules are deliberately concise, derived from STM32F4/docs/DECISIONS.md D012
@@ -232,7 +232,32 @@ QR and random obstacles not positioned; field station geometry provisional.
 It does not add physical obstacles, alter reset/start location or reward, or
 implement rule enforcement. Existing single-cube training is unchanged.
 
-Local UI address: car.localhost:8765; existing IPv4 loopback fallback retained.
-The server still binds only 127.0.0.1. Exact Host allowlist, same-host Origin
-and session token required for POST. No DNS/hosts edits or network exposure.
-If local browser cannot resolve the alias, use the IPv4 fallback.
+## Unified server and map (V0.9, 2026-12-18)
+
+One process, same default port 8080, five routes /sim, /test, /real, /keyboard,
+ /rl. Start from an existing RL environment with the command above; stop the
+old server first if port 8080 is occupied. The old ui_server.py entry now
+execs server.py with --enable-rl. CAR_RL_PYTHON selects the existing
+interpreter; no dependency installation. Keep old experiments at the same
+default location; --out / --rl-out is still accepted.
+Normal car startup keeps its current network behavior and shows a disabled
+RL work area locally. RL-enabled server must bind 127.0.0.1; do not put it
+behind a public or LAN reverse proxy. GET requires loopback and an exact
+local Host; POST additionally requires same Origin and a session token.
+RL endpoints are /api/rl/*; legacy /api/scene and ROS feeds are untouched.
+The shared field script /assets/field-config.js loads the canonical JSON
+directly, not duplicated positional literals. The original planner uses it
+for fixed zones and raw disk defaults; adjustable fixtures and obstacles
+remain planner-only. The reference map's 480 mm / 5×5 lattice is shared.
+The MuJoCo chassis/visual geometry and original planner's conservative
+290 × 260 mm envelope remain distinct; no physical parameters, reward,
+policy contract, trained model or STM32 firmware were changed.
+RL map reference is not a collision model or competition-task simulator.
+
+Offline validation: run test_ui.py, tests/test_four_modes.py,
+tests/test_mode_router.js, test_scene3d.js, test_rl_ui.js and JS/Python
+syntax checks. Dummy worker tests exercise HTTP start, duplicate rejection,
+stop, disabled service, Host/Origin/token rejection and legacy routes.
+Actual MuJoCo/PPO, native viewer, hardware, and browser rendering must be
+verified in the user's installed environment; no simulated mock metrics
+are supplied as real results.

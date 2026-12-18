@@ -1,5 +1,4 @@
 """Local-only training console; stdlib HTTP and one owned worker process."""
-import argparse
 import fcntl
 import json
 import os
@@ -11,9 +10,12 @@ import subprocess
 import sys
 import threading
 import time
-from policy_contract import vector
-from domain_config import validate_profile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+if __package__:
+    from .policy_contract import vector
+    from .domain_config import validate_profile
+else:
+    from policy_contract import vector
+    from domain_config import validate_profile
 
 HERE = Path(__file__).resolve().parent
 RUN_ID = re.compile(r"run-[0-9a-f]{16}")
@@ -41,6 +43,7 @@ class Session:
         self.mode = None
         self.state = "IDLE"
         self.started = None
+        self.closing = False
 
     def refresh(self):
         if self.process is not None and self.process.poll() is not None:
@@ -60,6 +63,8 @@ class Session:
     def start(self, payload):
         with self.lock:
             self.refresh()
+            if self.closing:
+                raise ValueError("RL session is closing")
             if self.process is not None:
                 raise ValueError("A worker is already active")
             mode = payload.get("mode")
@@ -184,6 +189,10 @@ class Session:
             return {"run": self.directory.name if self.directory else None, "data": value}
 
     def close(self):
+        with self.lock:
+            if self.closing:
+                return
+            self.closing = True
         self.stop()
         with self.lock:
             p = self.process
@@ -193,101 +202,11 @@ class Session:
             self.refresh()
         self.lockfile.close()
 
-LOCAL_HOSTS = ("car.localhost", "127.0.0.1")
-
-def handler(session, port, token):
-    allowed_hosts = {f"{name}:{port}" for name in LOCAL_HOSTS}
-    class Handler(BaseHTTPRequestHandler):
-        def reply(self, code, body, mime="application/json"):
-            if not isinstance(body, bytes):
-                body = json.dumps(body, ensure_ascii=False).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", mime)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def valid_host(self):
-            return self.headers.get("Host") in allowed_hosts
-
-        def do_GET(self):
-            if not self.valid_host():
-                return self.reply(403, {"error": "Local console only"})
-            if self.path == "/api/field":
-                # Canonical installed V5 project map, not an arbitrary file endpoint.
-                zones = read_json(HERE.parents[1]/"algorithm/car_ws/maps/competition_v1/zones.json")
-                if zones is None:
-                    return self.reply(503, {"error": "Project field map unavailable"})
-                return self.reply(200, zones)
-            if self.path == "/api/status":
-                return self.reply(200, session.snapshot())
-            if self.path == "/api/stm32":
-                return self.reply(200, session.stm32_data())
-            if self.path == "/api/model":
-                return self.reply(200, session.model_data())
-            if self.path == "/api/scene":
-                return self.reply(200, session.scene_data())
-            if self.path == "/api/replay":
-                return self.reply(200, session.scene_data(replay=True))
-            if self.path == "/api/session":
-                return self.reply(200, {"token": token})
-            assets = {"/": ("index.html", "text/html; charset=utf-8"),
-                      "/ui.css": ("ui.css", "text/css"),
-                      "/ui.js": ("ui.js", "text/javascript"),
-                      "/scene3d.js": ("scene3d.js", "text/javascript")}
-            if self.path not in assets:
-                return self.reply(404, {"error": "Not found"})
-            name, mime = assets[self.path]
-            self.reply(200, (HERE/"ui"/name).read_bytes(), mime)
-
-        def do_POST(self):
-            if (not self.valid_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}"
-                    or self.headers.get("X-Car-Token") != token):
-                return self.reply(403, {"error": "Invalid local session"})
-            try:
-                n = int(self.headers.get("Content-Length", "0"))
-                if not 0 < n <= 4096:
-                    raise ValueError("Invalid payload length")
-                data = json.loads(self.rfile.read(n))
-                if not isinstance(data, dict):
-                    raise ValueError("Expected JSON object")
-                if self.path == "/api/start":
-                    session.start(data)
-                elif self.path == "/api/stop":
-                    session.stop()
-                else:
-                    return self.reply(404, {"error": "Not found"})
-                self.reply(200, {"ok": True})
-            except (ValueError, OSError) as exc:
-                self.reply(400, {"error": str(exc)})
-    return Handler
-
+# One HTTP server: server.py owns routing and worker lifetime.
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--out", type=Path, default=Path.home()/".local/state/car/mujoco_ui")
-    a = p.parse_args()
-    if not 1024 <= a.port <= 65535:
-        p.error("Invalid port")
-    session = Session(a.out)
-    server = None
-    def interrupt(*_):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, interrupt)
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", a.port), handler(session, a.port, secrets.token_hex(32)))
-        print(f"CAR RL UI: http://car.localhost:{a.port}/ (Ctrl+C to stop)", flush=True)
-        print(f"Local fallback: http://127.0.0.1:{a.port}/", flush=True)
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        if server:
-            server.server_close()
-        session.close()
+    """Compatibility entry point: start the unified Sim2Real application."""
+    os.execv(sys.executable, [sys.executable, str(HERE.parent / "server.py"),
+                             "--host", "127.0.0.1", *sys.argv[1:], "--enable-rl"])
 
 if __name__ == "__main__":
     main()

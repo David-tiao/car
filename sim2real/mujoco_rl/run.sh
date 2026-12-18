@@ -8,7 +8,7 @@ if [[ -n "${ROS_DISTRO:-}" ]]; then
 fi
 if [[ "${1:-}" == ui ]]; then
   shift
-  exec "$PY" "$HERE/ui_server.py" "$@"
+  exec "$PY" "$HERE/ui_server.py" --port "${CAR_PORT:-8080}" "$@"
 fi
 if [[ "${1:-}" == model ]]; then
   shift

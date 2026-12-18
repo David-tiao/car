@@ -1,4 +1,4 @@
-# 工创 Sim2Real 四运行集 · 安装与验收
+# 工创 Sim2Real 五运行集 · 安装与验收
 
 本补丁保留项目根目录的 `sim2real/` 和原有 `car` 快捷命令，**不修改 STM32/OpenMV 固件**。测试和实车通过独立 HTTP 缓存隔离，网页保留原地图、路径算法和诊断内容。新增的页面路由为：
 
@@ -8,8 +8,9 @@
 | 测试集 | `http://127.0.0.1:8080/test` | 模拟 MCU → Linux PTY → ROS 2 → HTTP | 只读 |
 | 运行集 | `http://127.0.0.1:8080/real` | 实际 STM32 → 串口 → ROS 2 → HTTP | 只读 |
 | 映射集 | `http://127.0.0.1:8080/keyboard` | WASDQE → 本机 PC ROS2 → 网页直接积分（无任务 FSM/障碍锁停）；未来 Pi 链路预留 | **实体 STM32 TX 禁止**，PC ROS2 回环可测试 |
+| 强化学习集 | `http://car.localhost:8080/rl` | MuJoCo / PPO 本机实验 | 独立 RL 任务接口，禁止实体控制 |
 
-原 `car` 命令仍在 8080 端口启动独立网站；首页 `/` 等价于纯模拟模式，新增四模式切换菜单。**不要把四套前端复制成四份项目**。所有页面共用 `sim2real/web/index.html`、`app.js`、`planner.js` 等已有资产。
+原 `car` 命令仍在 8080 端口启动同一网站；首页 `/` 等价于纯模拟模式，五模式切换菜单共享。旧四模式继续使用 `sim2real/web/index.html`、`app.js`、`planner.js`；RL 使用相同导航、设计系统和赛场配置，独立任务工作区。通过 `bash sim2real/mujoco_rl/run.sh ui` 以已有 RL 解释器启动统一网站（仅回环绑定，普通 car 启动不会启用训练）。
 
 ## 1. 安装后，在 Ubuntu 上验收
 
@@ -18,7 +19,7 @@ cd ~/Desktop/car
 bash algorithm/car_ws/bash/web.sh doctor
 cd sim2real
 python3 -m unittest discover -s tests -p 'test_four_modes.py' -v
-# 安装了 Node.js 时额外验证四个前端入口
+# 安装了 Node.js 时额外验证五个前端入口
 node tests/test_mode_router.js
 ```
 

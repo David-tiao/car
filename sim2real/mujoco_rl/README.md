@@ -42,5 +42,5 @@ Runtime acceptance pending: authoring environment lacks MuJoCo/Gymnasium/SB3.
 
 ## Training UI
 
-Run `bash sim2real/mujoco_rl/run.sh ui` and open http://car.localhost:8765/ (fallback http://127.0.0.1:8765/).
+Run `bash sim2real/mujoco_rl/run.sh ui` and open http://car.localhost:8080/rl (fallback http://127.0.0.1:8080/rl). The same server also serves the original four Sim2Real modes; close an older server first if port 8080 is busy.
 See [UI design, lifecycle and acceptance](UI.md). No automatic training or install.
